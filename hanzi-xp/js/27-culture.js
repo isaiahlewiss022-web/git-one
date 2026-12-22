@@ -10,7 +10,9 @@ const CULTURE = window.HX_CULTURE || [];
 function cultureToday(practice) {
   if (!CULTURE.length) return null;
   // After today's card is finished the index has moved on; a practice round reads it again.
-  const i = practice ? state.culture.i - 1 : state.culture.i;
+  // (A logged day did not move the index, so it reads the card that is still waiting.)
+  const e = Day.entry('culture');
+  const i = practice && e && e.via !== 'log' ? state.culture.i - 1 : state.culture.i;
   return CULTURE[((i % CULTURE.length) + CULTURE.length) % CULTURE.length];
 }
 

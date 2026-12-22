@@ -164,7 +164,9 @@ eq(XP.score({ [T]: { done: done('input'), u: { t: 1 } } }, T).total, 19, 'all th
   const days = { [T]: { done: done('input') } };
   eq(XP.gainIf(days, T, 'review'), 60 - 13, 'adding an active activity also lifts the passive halving');
   eq(XP.gainIf(days, T, 'input'), 0, 'already done: nothing more');
-  eq(XP.gainIf({}, T, 'talk'), 50, 'first activity of a day');
+  eq(XP.gainIf({}, T, 'memory'), 40, 'first activity of a day');
+  eq(XP.gainIf({}, T, 'talk'), 75, 'a real conversation brings its x1.5 with it');
+  eq(XP.gainIf({ [T]: { done: done('memory'), u: { t: 1, via: 'dare' } } }, T, 'talk'), 135 - 60, 'no second x1.5 after a won Dare');
 }
 
 // ---- day keys ----

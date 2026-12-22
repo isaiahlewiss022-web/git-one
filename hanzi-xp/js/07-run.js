@@ -131,6 +131,7 @@ function startRound(key, opts) {
     if (run.lost) return lostCard();
     run.token++;
     run._leave();
+    run._asking = false;
     setKids(bottomEl);
     // A card given as a function is built now, after the old card is gone, so the timers,
     // buttons and cleanups its parts set up belong to the new card.
@@ -142,7 +143,9 @@ function startRound(key, opts) {
     screenEl.scrollTop = 0;
   };
   run.bottom = (...kids) => {
-    if (run.alive) setKids(bottomEl, ...kids);
+    if (!run.alive) return;
+    run._asking = false; // a "Leave?" prompt that was showing is gone with the old bar
+    setKids(bottomEl, ...kids);
   };
   run.button = (label, fn, o) => {
     o = o || {};

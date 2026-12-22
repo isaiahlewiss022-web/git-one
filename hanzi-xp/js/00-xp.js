@@ -177,7 +177,8 @@
   function gainIf(days, key, actKey) {
     var day = days[key] || { done: {} };
     if (day.done && day.done[actKey]) return 0;
-    var next = { done: Object.assign({}, day.done || {}), u: day.u };
+    // Logging a real conversation is also the day's uncomfortable thing.
+    var next = { done: Object.assign({}, day.done || {}), u: day.u || (actKey === 'talk' ? { t: 0, via: 'talk' } : undefined) };
     next.done[actKey] = { t: 0 };
     var copy = Object.assign({}, days);
     copy[key] = next;

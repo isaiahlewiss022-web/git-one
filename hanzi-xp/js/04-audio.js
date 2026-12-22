@@ -208,6 +208,12 @@ const audio = {
       }
     } catch (e) {}
   },
+  // Keep the phone's screen on while the player speaks without touching it (Android only).
+  keepAwake(on) {
+    try {
+      if (this.native) window.AndroidApp.keepAwake(!!on);
+    } catch (e) {}
+  },
   haptic(kind) {
     if (!state.settings.sfx) return;
     try {

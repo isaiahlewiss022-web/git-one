@@ -101,6 +101,7 @@ defineActivity({
       const input = h('input', { class: 'hzin', type: 'text', lang: 'zh-CN', autocomplete: 'off', placeholder: 'One sentence you said', 'aria-label': 'One sentence you said, in Chinese' });
       run.show(h('div', { class: 'q' }, 'Type one sentence you just said.'), h('div', { class: 'typebox' }, input), h('div', { class: 'hint' }, 'At least four characters, using words you have studied.'));
       run.button('Check', () => {
+        if (/[A-Za-z]/.test(input.value)) return toast('Pick the characters on your keyboard first.');
         const t = hanOnly(input.value);
         const hits = studiedWords().filter((w) => t.includes(w.s)).length;
         if (t.length < 4 || hits < 2) {
@@ -114,6 +115,8 @@ defineActivity({
     };
     const talk = () => {
       run.touch();
+      audio.keepAwake(true);
+      run.onLeave(() => audio.keepAwake(false));
       const head = h('div', { class: 'q center' }, 'Keep talking. Tap each word as you use it.');
       const ring = () =>
         ringTimer(run, secs, {

@@ -46,7 +46,7 @@ defineActivity({
     return { ok: false, line: 'Talk with a real person, then log it here' };
   },
   open() {
-    if (Day.isDone('talk')) return openSheet('Real Talk', h('div', { class: 'stack' }, h('p', null, 'Logged for today. That was the hard one.'), kitEl()));
+    if (Day.isDone('talk')) return openSheet('Real Talk', h('div', { class: 'stack' }, h('p', null, 'Logged for today. That was the hard one.'), kitEl(), h('button', { class: 'link', type: 'button', onclick: () => undoLogged('talk') }, 'Undo today’s log')));
     openLog('talk', kitEl());
   },
 });

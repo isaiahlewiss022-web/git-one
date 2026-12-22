@@ -51,12 +51,23 @@ function openActivity(key) {
   startRound(key);
 }
 
+// A log can be taken back until the day turns over.
+function undoLogged(key) {
+  if (!Day.undoLog(key)) return;
+  closeAllSheets();
+  render();
+  toast(XP.ACT[key].name + ' log removed');
+}
+
 SCREENS.home = function (p) {
+  settleReviews();
   const key = todayKey();
   const sc = Day.score();
   const streak = Day.streak();
   const life = Day.lifetime();
   const cel = p.celebrate || null;
+  // Before the first activity of the day, show the streak bonus that activity will get.
+  const sShown = sc.keys.length ? sc.s : XP.streakTenths(streak + 1);
 
   // ---- top bar ----
   setKids(
@@ -81,7 +92,7 @@ SCREENS.home = function (p) {
     { class: 'tally' },
     f(String(sc.base), 'base', cel && cel.before.base !== cel.after.base ? 'stamp' : ''),
     x(),
-    f(XP.fmtMult(sc.s).slice(1), 'streak', (sc.s > 10 ? 'up' : '') + stampIf('s')),
+    f(XP.fmtMult(sShown).slice(1), 'streak', (sShown > 10 ? 'up' : '') + stampIf('s')),
     x(),
     f(XP.fmtMult(sc.u).slice(1), 'dare', (sc.u > 10 ? 'up' : '') + stampIf('u')),
     x(),
@@ -97,6 +108,7 @@ SCREENS.home = function (p) {
   const kids = [score];
   if (sc.p < 10) kids.push(h('div', { class: 'notice' }, 'Only listening so far, so today counts ×0.5. Finish any active task and the full score comes back.'));
   else if (!studiedCount()) kids.push(h('div', { class: 'notice info' }, 'Start with Guess First. It teaches your first five words in about three minutes, and everything else opens from there.'));
+  else if (loadFailed) kids.push(h('div', { class: 'notice' }, 'Your saved progress could not be read just now, so nothing is being saved over it. Close the game and open it again. If this stays, restore a backup in Settings.'));
   else if (!storageOK) kids.push(h('div', { class: 'notice' }, 'This browser is not saving your progress. Copy a backup from Settings before you close it.'));
 
   // ---- the ten activities ----
@@ -117,7 +129,13 @@ SCREENS.home = function (p) {
         h('span', { class: 'pts' }, String(a.xp)),
       );
       const canLog = def && def.log && !done && !def.open;
-      kids.push(h('div', { class: 'actwrap' + (canLog ? ' haslog' : '') }, row, canLog ? h('button', { class: 'logbtn', type: 'button', 'aria-label': 'Log ' + a.name + ' done away from the app', onclick: () => openLog(a.key) }, 'Log') : null));
+      const canUndo = done && done.via === 'log';
+      const side = canLog
+        ? h('button', { class: 'logbtn', type: 'button', 'aria-label': 'Log ' + a.name + ' done away from the app', onclick: () => openLog(a.key) }, 'Log')
+        : canUndo
+          ? h('button', { class: 'logbtn', type: 'button', 'aria-label': 'Undo the ' + a.name + ' log', onclick: () => undoLogged(a.key) }, 'Undo')
+          : null;
+      kids.push(h('div', { class: 'actwrap' + (side ? ' haslog' : '') }, row, side));
     }
   }
 

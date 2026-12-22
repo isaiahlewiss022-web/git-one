@@ -17,6 +17,7 @@ function openLedger() {
   }
   rows.push(h('tr', { class: 'sum' }, h('td', null, 'Base'), h('td', null, String(sc.base))));
   const mult = (label, why, tenths) => h('tr', { class: tenths === 10 ? 'off' : '' }, h('td', null, label, h('div', { class: 'muted small' }, why)), h('td', null, XP.fmtMult(tenths)));
+  const sShown = sc.keys.length ? sc.s : XP.streakTenths(Day.streak() + 1);
   const streakWhy = sc.streak ? plural(sc.streak, 'day') + ' in a row. ×1.1 after 7 days, up to ×1.5 after 35.' : 'Grows by ×0.1 for every 7 days in a row, up to ×1.5.';
   const dareWhy = d.u ? (d.u.via === 'talk' ? 'You talked with a real person today.' : 'You won today’s Dare.') : 'Did something uncomfortable: win the Dare or log Real Talk.';
   const passiveWhy = sc.p < 10 ? 'Only listening so far today. Any active task lifts this.' : 'Applies only when Listen & Read is all you did.';
@@ -27,7 +28,7 @@ function openLedger() {
   const body = h(
     'div',
     { class: 'stack loose' },
-    h('table', { class: 'ledger' }, h('tbody', null, rows, mult('Streak', streakWhy, sc.s), mult('Uncomfortable', dareWhy, sc.u), mult('Passive only', passiveWhy, sc.p), h('tr', { class: 'sum' }, h('td', null, 'Today'), h('td', null, sc.total + ' XP')))),
+    h('table', { class: 'ledger' }, h('tbody', null, rows, mult('Streak', streakWhy, sShown), mult('Uncomfortable', dareWhy, sc.u), mult('Passive only', passiveWhy, sc.p), h('tr', { class: 'sum' }, h('td', null, 'Today'), h('td', null, sc.total + ' XP')))),
     h('p', { class: 'muted small' }, 'Each activity pays once a day. Extra rounds are practice. The day turns over at 4 in the morning. The most a day can be worth is ' + XP.BASE_MAX + ' base, or ' + Math.floor((XP.BASE_MAX * 15 * 15 + 50) / 100) + ' with both bonuses at their ceiling.'),
     past.length
       ? h(
@@ -80,15 +81,7 @@ function openLog(key, extra) {
     const after = Day.score();
     closeAllSheets();
     go('home', { celebrate: { key, before, after } });
-    toast(a.name + ' logged', {
-      action: 'Undo',
-      onAction: () => {
-        if (Day.undoLog(key)) {
-          render();
-          toast('Log removed');
-        }
-      },
-    });
+    toast(a.name + ' logged', { action: 'Undo', onAction: () => undoLogged(key) });
   });
   seal.disabled = true;
   const pick = chips(
@@ -110,7 +103,7 @@ function openLog(key, extra) {
     note ? h('div', { class: 'field' }, h('span', { class: 'label' }, 'Note'), note) : null,
     warn,
     seal,
-    h('p', { class: 'honest' }, 'The game cannot check this. It trusts you, once a day, and you can undo it today.'),
+    h('p', { class: 'honest' }, 'The game cannot check this. It trusts you, once a day. Until the day ends you can take it back with Undo on its row.'),
   );
   openSheet('Log ' + a.name, body);
 }

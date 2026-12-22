@@ -28,7 +28,8 @@ window.onAndroidBack = () => {
   return false;
 };
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') window.onAndroidBack();
+  // Escape also cancels a Chinese keyboard's candidate list; that must not leave the round.
+  if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) window.onAndroidBack();
 });
 
 let shownDay = todayKey();
@@ -45,6 +46,15 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pagehide', flushLocal);
+// The game open in two tabs: the idle tab adopts what the other one saved instead of later
+// writing its stale copy over it.
+window.addEventListener('storage', (e) => {
+  if (e.key !== LS_KEY || !e.newValue || RUN) return;
+  clearTimeout(saveT);
+  saveT = null;
+  loadLocal();
+  if (!sheetStack.length) render();
+});
 
 // A voice arriving late (browsers load them after the page) can open listening activities.
 audio.listeners.add(() => {

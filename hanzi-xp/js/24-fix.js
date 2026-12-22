@@ -37,6 +37,9 @@ defineActivity({
     const live = entries.filter((e) => target(e));
     let fixed = 0,
       cleared = 0;
+    // Correct redos are written to the book only when the round is finished, so leaving half-way
+    // cannot close Fix It for the day without paying it.
+    const redone = [];
     run.total(live.length * (run.dare ? 1 : 2));
 
     const correction = (i) => {
@@ -55,6 +58,7 @@ defineActivity({
     };
     const redo = (queue) => {
       if (!queue.length) {
+        for (const x of redone) if (Book.fix(x)) cleared++;
         const lines = [fixed + ' of ' + live.length + ' put right.'];
         if (cleared) lines.push(plural(cleared, 'mistake') + ' cleared for good.');
         if (fixed - cleared > 0) lines.push('The rest come back tomorrow, to check they stayed fixed.');
@@ -65,7 +69,7 @@ defineActivity({
       const done = (ok, given) => {
         if (ok) {
           fixed++;
-          if (Book.fix(e)) cleared++;
+          redone.push(e);
           run.hit();
         } else if (!run.miss(t, { mode: e.mode, given })) return;
         run.advance();

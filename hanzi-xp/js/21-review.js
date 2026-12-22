@@ -28,6 +28,14 @@ function reviewCard(run, w, kind, done) {
   }
 }
 
+// Reviews is earned by the state of the pile, not by reaching the end of a round: leaving a
+// round after the last card, or closing the app, must not lose the day's points.
+function settleReviews() {
+  if (Day.isDone('review') || !studiedCount()) return;
+  const graded = dayOf().r || 0;
+  if (graded >= REVIEW_CAP || (graded >= REVIEW_FLOOR && !dueWords().length)) Day.complete('review');
+}
+
 defineActivity({
   key: 'review',
   ready() {

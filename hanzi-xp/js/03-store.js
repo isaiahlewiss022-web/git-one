@@ -125,12 +125,20 @@ function uid() {
 
 // ---- device storage ----
 let storageOK = true;
+// True when saved progress exists but could not be read. Nothing is saved while it is set, so a
+// bad start (a data file that failed to load, say) can never write an empty game over a real one.
+let loadFailed = false;
 function loadLocal() {
+  let txt = null;
   try {
-    const txt = localStorage.getItem(LS_KEY);
-    if (txt) state = cleanState(JSON.parse(txt));
+    txt = localStorage.getItem(LS_KEY);
+    if (!txt) return;
+    if (!W.length) throw new Error('word data did not load');
+    state = cleanState(JSON.parse(txt));
+    loadFailed = false;
   } catch (e) {
     storageOK = false;
+    loadFailed = !!txt;
   }
 }
 let saveT = null;
@@ -141,6 +149,7 @@ function save() {
 function flushLocal() {
   clearTimeout(saveT);
   saveT = null;
+  if (loadFailed) return;
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(state));
     storageOK = true;
@@ -201,7 +210,11 @@ const Day = {
     const e = d.done[actKey];
     if (!e || e.via !== 'log') return false;
     delete d.done[actKey];
-    if (actKey === 'talk' && d.u && d.u.via === 'talk') delete d.u;
+    if (actKey === 'talk' && d.u && d.u.via === 'talk') {
+      // A Dare won the same day keeps the bonus on its own account.
+      if (d.dare && d.dare.state === 'won') d.u = { t: d.u.t, via: 'dare' };
+      else delete d.u;
+    }
     flushLocal();
     return true;
   },
@@ -240,6 +253,7 @@ function importText(txt, apply) {
     const res = { ok: true, kind: 'Hanzi XP', words: Object.keys(st.items).length, days: Object.keys(st.days).length, dropped: 0 };
     if (apply) {
       state = st;
+      loadFailed = false;
       flushLocal();
     }
     return res;
@@ -272,6 +286,7 @@ function importText(txt, apply) {
 function resetAll() {
   const keep = { theme: state.settings.theme };
   state = freshState();
+  loadFailed = false;
   state.settings.theme = keep.theme;
   flushLocal();
 }

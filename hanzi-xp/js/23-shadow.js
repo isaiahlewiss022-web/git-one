@@ -46,6 +46,7 @@ defineActivity({
       const mark = (n) => passEls.forEach((el, k) => (el.className = k < n ? 'did' : k === n ? 'on' : ''));
       const go3 = async (replay) => {
         setKids(bottomEl);
+        audio.keepAwake(true);
         mark(0);
         say.textContent = 'Listen.';
         bar.reset();
@@ -63,6 +64,7 @@ defineActivity({
         bar.start(solo);
         await run.wait(solo);
         mark(3);
+        audio.keepAwake(false);
         say.textContent = replay ? 'Once more done. Now rebuild it.' : 'Now rebuild it without hearing it again.';
         run.bottom(h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => go3(true) }, 'Shadow again'), h('button', { class: 'btn primary grow', type: 'button', onclick: rebuild }, 'Rebuild it')));
       };
@@ -85,6 +87,7 @@ defineActivity({
       run.show(h('div', { class: 'passes' }, passEls), say, text, bar, h('div', { class: 'honest' }, 'The game cannot hear you. Shadowing only works out loud, so use your voice.'));
       say.textContent = 'Three passes: listen, say it together, say it alone.';
       mark(-1);
+      run.onLeave(() => audio.keepAwake(false));
       run.button(i ? 'Start' : 'Start shadowing', () => {
         run.touch();
         go3(false);

@@ -52,7 +52,8 @@ function judgeTyped(text, w) {
   if (!t) return 'empty';
   if (sameWord(t, w)) return 'right';
   const other = BY.get(t) || BY_T.get(t);
-  if (other && !isGrammarWord(w) && sharesMeaning(other, w)) return 'synonym';
+  // Another word with the same English, or the short or long form of this one (唱 / 唱歌).
+  if (other && !isGrammarWord(w) && (sharesMeaning(other, w) || other.s.includes(w.s) || w.s.includes(other.s))) return 'synonym';
   return 'wrong';
 }
 // Ask for one word in hanzi. With a Chinese keyboard the player types it; "Use tiles" swaps the
@@ -71,6 +72,8 @@ function askType(run, w, o) {
   };
   const submit = (text) => {
     if (locked || !run.alive) return;
+    // Latin letters mean the keyboard is still composing: tapping Check must not grade half a word.
+    if (/[A-Za-z]/.test(text)) return toast('Pick the characters on your keyboard first.');
     const j = judgeTyped(text, w);
     if (j === 'empty') return toast('Enter the characters first.');
     if (j === 'right') return finish(true, hanOnly(text));
@@ -105,7 +108,7 @@ function askType(run, w, o) {
       input.value = '';
       input.focus();
     };
-    const useTiles = h('button', { class: 'link', type: 'button', onclick: () => tiles() }, 'Use tiles');
+    const useTiles = h('button', { class: 'link', type: 'button', onclick: () => !locked && tiles() }, 'Use tiles');
     setKids(wrap, note, h('div', { class: 'typebox' }, input), h('div', { class: 'row', style: 'justify-content:space-between' }, giveUp, useTiles));
     run.button('Check', () => submit(input.value));
     run.later(() => input.focus({ preventScroll: true }), 60);
@@ -212,6 +215,7 @@ function strokeWrite(run, w, o) {
       if (outline) writer.showOutline();
       writer.quiz({
         onMistake: () => {
+          run.touch();
           if (!charDone && !showing) mistakes++;
         },
         onComplete: complete,
@@ -227,6 +231,7 @@ function strokeWrite(run, w, o) {
           type: 'button',
           onclick: () => {
             if (charDone || showing || over) return;
+            run.touch(); // being shown the answer spends a Dare attempt
             showing = true;
             if (!charAided) {
               charAided = true;
@@ -289,6 +294,27 @@ function strokeDemo(ch, size) {
 }
 
 // ---------- sentences ----------
+// English lines compared loosely: "He's my friend." and "He is my friend." are the same answer.
+function enKey(e) {
+  return String(e)
+    .toLowerCase()
+    .replace(/\b(he|she|it|that|this|what|who|where|there|here|how)'s\b/g, '$1 is')
+    .replace(/'m\b/g, ' am')
+    .replace(/'re\b/g, ' are')
+    .replace(/n't\b/g, ' not')
+    .replace(/\b(mom|mum|mommy|mother)\b/g, 'mum')
+    .replace(/\b(dad|daddy|father)\b/g, 'dad')
+    .replace(/[^a-z0-9 ]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+// Sentences by their characters alone, to recognise a different but equally right build.
+const HAN_SENT = new Map();
+for (const s of SENT) {
+  const k = hanOnly(s.zh);
+  if (!HAN_SENT.has(k)) HAN_SENT.set(k, []);
+  HAN_SENT.get(k).push(s);
+}
 // A sentence walked into pieces: [{t: '你好', w: true}, {t: '，', w: false}, ...].
 function sentSegments(s) {
   const tiles = tilesOf(s) || [];
@@ -362,8 +388,8 @@ function pickSentences(n, opts) {
   const usedEn = new Set();
   for (const [, s] of scored) {
     if (out.length >= n) break;
-    if (usedEn.has(s.en)) continue;
-    usedEn.add(s.en);
+    if (usedEn.has(enKey(s.en))) continue;
+    usedEn.add(enKey(s.en));
     out.push(s);
   }
   return out;
@@ -401,7 +427,8 @@ function sentenceDecoys(s, n) {
   const out = [];
   for (const w of shuffle(studiedWords())) {
     if (out.length >= n) break;
-    if (tiles.includes(w.s) || w.s.length > 2) continue;
+    // No particles as extra tiles: 的 or 吗 often fit somewhere and would make a second right answer.
+    if (tiles.includes(w.s) || w.s.length > 2 || /^[uy]/.test(w.pos) || isGrammarWord(w)) continue;
     if (inSent.some((x) => clash(x, w)) || out.some((x) => clash(x, w))) continue;
     out.push(w);
   }
@@ -410,14 +437,14 @@ function sentenceDecoys(s, n) {
 // Three English lines for "what did that mean": the right one and two other readable sentences'.
 function englishOptions(s, n) {
   const mine = new Set(tilesOf(s) || []);
-  const others = readable().filter((x) => x !== s && x.en !== s.en);
+  const others = readable().filter((x) => x !== s && enKey(x.en) !== enKey(s.en));
   // Sentences that share a word make the fairest wrong answers: the gist is not enough.
   const near = shuffle(others.filter((x) => (tilesOf(x) || []).some((t) => mine.has(t) && t.length > 1)));
   const far = shuffle(others.filter((x) => !near.includes(x)));
   const picks = [];
   for (const x of near.concat(far)) {
     if (picks.length >= n) break;
-    if (picks.some((p) => p.en === x.en)) continue;
+    if (picks.some((p) => enKey(p.en) === enKey(x.en))) continue;
     picks.push(x);
   }
   return shuffle([s, ...picks]).map((x) => ({ value: x.zh, label: x.en }));
@@ -458,7 +485,8 @@ function buildSentence(run, s, o) {
       locked = true;
       audio.stop();
       const given = tray.textContent;
-      const ok = given === target.join('');
+      // Right when it is the sentence, or another sentence in the book that says the same thing.
+      const ok = given === target.join('') || (HAN_SENT.get(given) || []).some((x) => enKey(x.en) === enKey(s.en));
       tray.classList.add(ok ? 'right' : 'wrong');
       o.onDone({ ok, given });
     },
@@ -526,7 +554,7 @@ function matchBoard(run, words, o) {
       run.later(() => {
         a.el.classList.remove('no');
         b.el.classList.remove('no');
-        busy = false;
+        if (go2 !== false) busy = false;
       }, 420);
       if (go2 === false) busy = true;
     }
@@ -567,6 +595,9 @@ function partsEl(w, opts) {
   if (!chars.length) return null;
   // A one-character word with no hint has nothing to show that the big character does not.
   if (w.s.length === 1 && !CH[w.s][3] && !opts.always) return null;
+  const all = [...w.s];
+  // The reading a character has in this word (觉 is jiào in 睡觉), not its commonest one.
+  const reading = (c, info) => (w.y.length === all.length ? pyText([w.y[all.indexOf(c)]]) : info[1].split(' / ')[0]);
   return h(
     'div',
     { class: 'parts' },
@@ -576,7 +607,7 @@ function partsEl(w, opts) {
         'div',
         { class: 'part' },
         h('span', { class: 'hz', lang: 'zh-CN' }, c),
-        opts.noSound || !info[1] ? null : h('span', null, info[1].split(' / ')[0]),
+        opts.noSound || !info[1] ? null : h('span', null, reading(c, info)),
         w.s.length > 1 || opts.always ? h('span', null, info[0].split(';')[0]) : null,
         info[3] ? h('span', null, info[3]) : null,
       );

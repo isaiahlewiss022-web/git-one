@@ -39,13 +39,47 @@ function tidyMeanings(m) {
   if (!s || s === first) return m;
   return [s, ...m.slice(1, 3), first];
 }
+// Corrections laid over the generated tables.
+// Readings: the dictionary row carried the sound of a different word written the same way.
+const PY_FIX = {
+  东西: ['dōng xi', [['dong', 1], ['xi', 5]]],
+  告诉: ['gào su', [['gao', 4], ['su', 5]]],
+  妻子: ['qī zi', [['qi', 1], ['zi', 5]]],
+  教: ['jiāo', [['jiao', 1]]],
+  长: ['cháng', [['chang', 2]]],
+  脏: ['zāng', [['zang', 1]]],
+};
+// Meanings: near-synonyms get a gloss in common so they are never offered against each other,
+// and a few words lose senses that do not belong in a beginner's game.
+Object.assign(GLOSS, {
+  教: ['to teach'],
+  长: ['long', '(zhǎng) to grow; chief'],
+  脏: ['dirty'],
+  哥: ['older brother'],
+  早上: ['morning; early morning'],
+  没事儿: ["it's OK; it doesn't matter; never mind", 'to be free; to have nothing to do'],
+  电视机: ['TV set; television'],
+  那边: ['over there; there'],
+  唱歌: ['to sing; to sing a song'],
+  前面: ['front; ahead'],
+  小姐: ['young lady; miss'],
+  二: ['two; 2'],
+  黄: ['yellow'],
+  黄色: ['yellow (colour)'],
+  克服: ['to overcome'],
+  难怪: ['no wonder'],
+  模特儿: ['model (fashion)'],
+  环节: ['link; step; segment'],
+  为期: ['lasting (a period); by (a date)'],
+});
+const UNWANTED_SENSE = /\((slang|vulgar|[A-Za-z ]*dialect)\)|prostitut|pornograph/i;
 const W = V.map((r, i) => ({
   id: i,
   s: r[0],
   t: r[1],
-  p: r[2],
-  y: r[3],
-  m: tidyMeanings(GLOSS[r[0]] || r[4]),
+  p: PY_FIX[r[0]] ? PY_FIX[r[0]][0] : r[2],
+  y: PY_FIX[r[0]] ? PY_FIX[r[0]][1] : r[3],
+  m: tidyMeanings((GLOSS[r[0]] || r[4]).filter((x, k) => k === 0 || !UNWANTED_SENSE.test(x))),
   l: r[5],
   pos: r[6] || '',
   cl: r[7] || '',
@@ -130,6 +164,8 @@ function sharesMeaning(other, w) {
 // Never put two clashing words on one board or in one set of answer options.
 function clash(a, b) {
   if (a === b) return true;
+  // The short and long form of one word (哥 / 哥哥, 唱 / 唱歌) count as the same answer.
+  if (a.s.includes(b.s) || b.s.includes(a.s)) return true;
   return (
     soundKey(a) === soundKey(b) ||
     a.m.includes(b.m[0]) ||
@@ -141,7 +177,7 @@ function clash(a, b) {
 // A word whose only "meaning" is a grammar note, such as 了 "(completed action marker)".
 // An English prompt cannot ask for these; cards give the sound instead.
 function isGrammarWord(w) {
-  return /^\(.*\)$/.test((w.m[0] || '').trim());
+  return /^\([^()]*\)$/.test((w.m[0] || '').trim());
 }
 // The first meaning, for buttons and prompts.
 function gloss(w) {
@@ -215,9 +251,39 @@ function tilesOf(s) {
   }
   return (s._tiles = tiles);
 }
+// Bundled (not hand-written) sentences came with pinyin made one character at a time, which
+// picks the wrong reading of characters like 得, 地, 长 and 便宜. Rebuild it from the words.
+function wordPinyin(tiles, i) {
+  const t = tiles[i];
+  const prev = i ? BY.get(tiles[i - 1]) : null;
+  const pos = prev ? prev.pos.split(',')[0] : '';
+  if (t === '得') return prev && /^[va]/.test(pos) ? 'de' : 'děi';
+  if (t === '地' && prev && /^[ad]/.test(pos)) return 'de';
+  return tilePinyin(t).replace(/ /g, '');
+}
+function rebuildPinyin(s, tiles) {
+  if (!tiles.every((t) => BY.has(t))) return;
+  const out = [];
+  let k = 0;
+  for (let i = 0; i < s.zh.length; ) {
+    const t = tiles[k];
+    if (t && s.zh.startsWith(t, i)) {
+      out.push((out.length && !/[“(]$/.test(out[out.length - 1]) ? ' ' : '') + wordPinyin(tiles, k));
+      i += t.length;
+      k++;
+    } else {
+      const c = s.zh[i++];
+      const p = { '，': ',', '。': '.', '？': '?', '！': '!', '、': ',', '；': ';', '：': ':' }[c];
+      if (p) out.push(p);
+    }
+  }
+  const txt = out.join('');
+  if (txt) s.py = (txt[0].toUpperCase() + txt.slice(1)).replace(/([.?!] )(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
+}
 SENT.forEach((s) => {
   const t = tilesOf(s);
   if (!t) return;
+  if (!s.hand) rebuildPinyin(s, t);
   for (const w of new Set(t)) {
     if (!SENT_BY.has(w)) SENT_BY.set(w, []);
     SENT_BY.get(w).push(s);

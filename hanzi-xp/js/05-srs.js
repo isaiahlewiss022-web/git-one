@@ -81,7 +81,9 @@ function grade(w, outcome) {
     it.s = Math.max(1, it.s - 1);
     it.d = now + 10 * MIN;
   } else if (outcome === 'almost') {
-    it.i = it.i ? Math.max(1, Math.round(it.i * 0.5)) : 0;
+    // A word that was only pulled forward keeps its real date in reserve.
+    if (early) it.sd = sd;
+    else it.i = it.i ? Math.max(1, Math.round(it.i * 0.5)) : 0;
     it.d = now + 10 * MIN;
   } else if (early) {
     it.d = sd;

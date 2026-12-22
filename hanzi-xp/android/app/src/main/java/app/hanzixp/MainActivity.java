@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private TextToSpeech tts;
     private volatile boolean ttsReady = false;
+    /** True once the speech engine has reported, ready or not (so a restart never races the first start). */
+    private volatile boolean ttsAnswered = false;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
@@ -164,6 +166,18 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        // Back from the phone's voice settings, perhaps with a Chinese voice now installed: ask again.
+        if (ttsAnswered && !ttsReady) {
+            ttsAnswered = false;
+            if (tts != null) {
+                try {
+                    tts.shutdown();
+                } catch (Exception e) {
+                    // nothing to do: a new engine is started below
+                }
+            }
+            startSpeechEngine();
+        }
     }
 
     @Override
@@ -217,6 +231,7 @@ public class MainActivity extends Activity {
                 }
             }
             ttsReady = ok;
+            ttsAnswered = true;
             js("window.onAndroidVoice&&window.onAndroidVoice(" + ok + ")");
         });
     }
