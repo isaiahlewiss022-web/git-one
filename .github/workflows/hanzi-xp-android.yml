@@ -1,0 +1,129 @@
+# Builds the Hanzi XP Android app (a signed APK).
+# A push to main also attaches it to a GitHub release. Download it on your phone from:
+# Releases → "Hanzi XP for Android" → HanziXP.apk
+name: Build Hanzi XP Android APK
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['hanzi-xp/**', '.github/workflows/hanzi-xp-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hanzi-xp-android
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the game code
+        run: |
+          set -euo pipefail
+          for f in hanzi-xp/js/*.js; do node --check "$f"; done
+          if [ -f hanzi-xp/tools/test-engine.js ]; then node hanzi-xp/tools/test-engine.js; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android SDK licences
+        run: yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+      # The signing key is what lets a new build install over the old one and keep your progress.
+      # It is not stored in the repository. The first build creates it and keeps it in a DRAFT
+      # release, which only the owner of the repository can see; later builds fetch it from there.
+      - name: Get the signing key
+        id: key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_TAG: hanzi-xp-signing-key
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/signing"
+          mkdir -p "$dir"
+          # A failed listing stops the build here on purpose: a new key must never be made by accident.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$KEY_TAG\") | .assets[] | \"\(.id) \(.name)\"" > "$dir/assets.txt"
+          jks_id="$(awk '$2 == "hanzi-xp.jks" { print $1; exit }' "$dir/assets.txt")"
+          pass_id="$(awk '$2 == "hanzi-xp.pass" { print $1; exit }' "$dir/assets.txt")"
+          if [ -n "$jks_id" ] && [ -n "$pass_id" ]; then
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$jks_id" > "$dir/hanzi-xp.jks"
+            gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$pass_id" > "$dir/hanzi-xp.pass"
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+            echo "Using the stored signing key."
+          elif [ -s "$dir/assets.txt" ]; then
+            echo "::error::The signing key release exists but is incomplete. Not making a new key."
+            exit 1
+          else
+            pass="$(openssl rand -hex 24)"
+            echo "::add-mask::$pass"
+            keytool -genkeypair -noprompt -keystore "$dir/hanzi-xp.jks" -storetype PKCS12 \
+              -storepass "$pass" -keypass "$pass" -alias hanzixp -keyalg RSA -keysize 2048 \
+              -validity 36500 -dname "CN=Hanzi XP" >/dev/null
+            printf '%s' "$pass" > "$dir/hanzi-xp.pass"
+            gh release create "$KEY_TAG" --repo "$GITHUB_REPOSITORY" --draft \
+              --title "Hanzi XP signing key (leave this draft alone)" \
+              --notes "The key that signs the Hanzi XP Android app. The build uses it so that updates install over the old version and keep your progress. Keep this as a draft: do not publish it and do not delete it." \
+              "$dir/hanzi-xp.jks" "$dir/hanzi-xp.pass" >/dev/null
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+            echo "Made a new signing key and stored it in a draft release."
+          fi
+          pass="$(cat "$dir/hanzi-xp.pass")"
+          echo "::add-mask::$pass"
+          keytool -list -keystore "$dir/hanzi-xp.jks" -storepass "$pass" -alias hanzixp >/dev/null
+          echo "HANZIXP_KEYSTORE=$dir/hanzi-xp.jks" >> "$GITHUB_ENV"
+          echo "HANZIXP_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build release APK
+        working-directory: hanzi-xp/android
+        run: |
+          set -euo pipefail
+          gradle --no-daemon assembleRelease -PversionCode=${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/HanziXP.apk"
+
+      - name: Show what is inside and who signed it
+        run: |
+          set -euo pipefail
+          bt="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs HanziXP.apk | grep -E 'SHA-256|DN:' || true
+          unzip -l HanziXP.apk | grep -E 'assets/www/(index.html|styles.css|js/|data/|vendor/|fonts/)' | awk '{ print $1, $4 }'
+          ls -l HanziXP.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HanziXP-apk
+          path: HanziXP.apk
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRESH_KEY: ${{ steps.key.outputs.fresh }}
+        run: |
+          set -euo pipefail
+          n="${{ github.run_number }}"
+          tag="hanzi-xp-v$n"
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "Hanzi XP as an Android app. Open this page on your phone, download **HanziXP.apk**,"
+            echo "and allow the install when Android asks (it is not from the Play Store)."
+            echo "Updates install over the previous version and keep your progress."
+            if [ "$FRESH_KEY" = "true" ] && [ "$n" != "1" ]; then
+              echo
+              echo "**This build has a new signing key.** If Android refuses to install it over an older Hanzi XP,"
+              echo "open the old app, copy your backup in Me, uninstall it, install this one and paste the backup."
+            fi
+          } > "$notes"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" HanziXP.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" HanziXP.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Hanzi XP for Android (build $n)" --notes-file "$notes" --latest
+          fi

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0f2d2a"/>
+  <rect x="126" y="92" width="260" height="344" rx="34" fill="#17573f"/>
+  <rect x="126" y="76" width="260" height="328" rx="34" fill="#fbf9f2" stroke="#cfcaba" stroke-width="4"/>
+  <text x="256" y="262" text-anchor="middle" font-family="'Noto Serif CJK SC','Noto Serif SC','Songti SC',serif" font-weight="700" font-size="178" fill="#b3262a">汉</text>
+  <text x="256" y="366" text-anchor="middle" font-family="'Barlow Condensed','Arial Narrow',Arial,sans-serif" font-weight="700" font-size="78" letter-spacing="6" fill="#17573f">XP</text>
+</svg>

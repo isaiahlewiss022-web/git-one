@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Hanzi XP</title>
+    <meta name="claude:search" content="Hanzi XP is a Mandarin Chinese learning game for HSK words. Each day you play up to ten short activities, such as guessing new words, spaced reviews, writing characters stroke by stroke, shadowing sentences and building sentences from tiles, and earn XP with streak and dare multipliers. It looks like a green mahjong table with bone tiles." />
+    <meta name="theme-color" content="#dde8e1" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="top"></header>
+      <main id="screen"></main>
+      <footer id="bottom"></footer>
+    </div>
+    <div id="sheets"></div>
+    <div id="toast" role="status"></div>
+
+    <!-- Word, character and sentence tables. Stroke files load on demand. -->
+    <script src="data/vocab.js"></script>
+    <script src="data/chars.js"></script>
+    <script src="data/sentences.js"></script>
+    <script src="data/glosses.js"></script>
+    <!-- Hand-written content: starter sentences, teaching order, culture cards, prompts. -->
+    <script src="js/c-sentences.js"></script>
+    <script src="js/c-order.js"></script>
+    <script src="js/c-culture.js"></script>
+    <script src="js/c-selftalk.js"></script>
+    <!-- Stroke animation and writing (MIT, see vendor/hanzi-writer.LICENSE.txt). -->
+    <script src="vendor/hanzi-writer.min.js"></script>
+    <!-- The game, in load order. Plain scripts sharing one global scope. -->
+    <script src="js/00-xp.js"></script>
+    <script src="js/01-util.js"></script>
+    <script src="js/02-data.js"></script>
+    <script src="js/03-store.js"></script>
+    <script src="js/04-audio.js"></script>
+    <script src="js/05-srs.js"></script>
+    <script src="js/06-ui.js"></script>
+    <script src="js/07-run.js"></script>
+    <script src="js/08-parts.js"></script>
+    <script src="js/10-home.js"></script>
+    <script src="js/11-sheets.js"></script>
+    <script src="js/12-words.js"></script>
+    <script src="js/20-predict.js"></script>
+    <script src="js/21-review.js"></script>
+    <script src="js/22-memory.js"></script>
+    <script src="js/23-shadow.js"></script>
+    <script src="js/24-fix.js"></script>
+    <script src="js/25-input.js"></script>
+    <script src="js/26-mix.js"></script>
+    <script src="js/27-culture.js"></script>
+    <script src="js/28-selftalk.js"></script>
+    <script src="js/29-talk.js"></script>
+    <script src="js/99-main.js"></script>
+  </body>
+</html>

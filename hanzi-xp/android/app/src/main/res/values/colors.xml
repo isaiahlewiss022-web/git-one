@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_bg">#DDE8E1</color>
+    <bool name="light_bars">true</bool>
+    <color name="icon_bg">#0F2D2A</color>
+</resources>
