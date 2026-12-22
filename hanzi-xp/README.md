@@ -49,6 +49,20 @@ XP is never stored. It is computed from the record of what was done each day
 Words, characters, sentences and stroke data are the same HSK 1 to 6 set as Hanzi Flow
 (7,419 words). A Hanzi Flow backup can be pasted into Settings to carry your words over.
 
+## The recorded voice
+
+The game speaks with a recorded voice when it has a clip for the line, and with the device's own
+Chinese voice when it does not. The clips live in `voice/`: `index.js` lists them and the
+`pN.bin` files hold the audio (Ogg Opus). Settings has a switch between the two voices.
+
+To record more lines, or another voice:
+
+    node tools/voice-list.js http://localhost:5500/index.html texts.json
+    ELEVENLABS_API_KEY=... node tools/make-voice.js texts.json
+
+It needs `ffmpeg`, skips lines that already have a clip, and can be stopped and run again. The
+voice is chosen at the top of `tools/make-voice.js`. Never commit the key.
+
 ## Credits
 
 Words: complete-hsk-vocabulary (MIT) with CC-CEDICT definitions (CC BY-SA 4.0). Characters and

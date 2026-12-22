@@ -6,7 +6,9 @@
  *   - inside the Android app: the phone's own text-to-speech, reached through window.AndroidApp.
  *     It plays at the phone's media volume, like any other app sound.
  *   - in a browser: the Web Speech API with the browser's Mandarin voice.
- * Both report when an utterance ends, and a timer backs that up, so anything that waits for
+ * In front of both sits the recorded voice pack (voice/): when a clip exists for the text, the
+ * recording is played, and the engines above are only the fallback. See tools/make-voice.js.
+ * All of them report when an utterance ends, and a timer backs that up, so anything that waits for
  * speech (shadowing above all) can never hang.
  *
  *   audio.speak(text, {rate, onstart, onend})   say it now, replacing whatever was being said
@@ -64,7 +66,108 @@ const audio = {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   },
+  // ---- the recorded voice pack ----
+  packs: new Map(), // pack number -> Promise of its bytes
+  get pack() {
+    const v = window.HX_VOICE;
+    return v && v.clips ? v : null;
+  },
+  get recorded() {
+    if (this._ogg == null) {
+      // Browsers that cannot play the pack's format go straight to their own voice.
+      try {
+        this._ogg = !!new Audio().canPlayType('audio/ogg; codecs=opus');
+      } catch (e) {
+        this._ogg = false;
+      }
+    }
+    return this._ogg && !!this.pack && state.settings.voice !== 'phone';
+  },
+  // Can this particular line be spoken, by a recording or by the device?
+  can(text) {
+    return !!this._clip(text) || this.ttsAvailable;
+  },
+  _clip(text) {
+    return this.recorded ? this.pack.clips[voiceKey(text)] || null : null;
+  },
+  _packBytes(n) {
+    let p = this.packs.get(n);
+    if (!p) {
+      p = fetch('voice/p' + n + '.bin').then((r) => {
+        if (!r.ok) throw new Error('pack ' + n);
+        return r.arrayBuffer();
+      });
+      p.catch(() => this.packs.delete(n));
+      this.packs.set(n, p);
+      // Keep the few packs in use; each is about a megabyte and a half.
+      if (this.packs.size > 4) this.packs.delete(this.packs.keys().next().value);
+    } else {
+      // most recently used goes to the back of the queue
+      this.packs.delete(n);
+      this.packs.set(n, p);
+    }
+    return p;
+  },
+  _playClip(clip, c, text, rate) {
+    // Anything going wrong with a recording falls back to the device's own voice.
+    const arm = () => {
+      clearTimeout(c.timer);
+      c.timer = setTimeout(() => this._event(c.id, 'timeout'), speechMs(text, rate) * 2 + 2500);
+    };
+    let fell = false;
+    const fallback = () => {
+      if (fell || this.cur !== c) return;
+      fell = true;
+      this._dropClip(c);
+      if (this.ttsAvailable) {
+        arm();
+        this._tts(text, rate, c);
+      } else this._event(c.id, 'error');
+    };
+    // Loading the pack gets its own patience; the utterance clock starts when the bytes are in.
+    clearTimeout(c.timer);
+    c.timer = setTimeout(fallback, 8000);
+    this._packBytes(clip[0]).then((buf) => {
+      if (fell || this.cur !== c) return;
+      arm();
+      try {
+        c.url = URL.createObjectURL(new Blob([buf.slice(clip[1], clip[1] + clip[2])], { type: this.pack.type || 'audio/ogg' }));
+        const el = (c.el = new Audio());
+        el.preload = 'auto';
+        el.src = c.url;
+        el.defaultPlaybackRate = rate;
+        el.playbackRate = rate;
+        el.onplaying = () => this._event(c.id, 'start');
+        el.onended = () => this._event(c.id, 'done');
+        el.onerror = fallback;
+        const p = el.play();
+        if (p && p.catch) p.catch(fallback);
+      } catch (e) {
+        fallback();
+      }
+    }, fallback);
+  },
+  _dropClip(c) {
+    if (c.el) {
+      c.el.onplaying = c.el.onended = c.el.onerror = null;
+      try {
+        c.el.pause();
+      } catch (e) {}
+      c.el = null;
+    }
+    if (c.url) {
+      try {
+        URL.revokeObjectURL(c.url);
+      } catch (e) {}
+      c.url = null;
+    }
+  },
+
   get available() {
+    return this.recorded || this.ttsAvailable;
+  },
+  // Is there a Chinese voice on the device itself?
+  get ttsAvailable() {
     if (this.native) {
       try {
         return !!window.AndroidApp.voiceReady();
@@ -90,6 +193,7 @@ const audio = {
     }
     this.cur = null;
     clearTimeout(c.timer);
+    this._dropClip(c);
     const ok = what === 'done';
     const ms = Math.round(performance.now() - (c.started || c.t0));
     if (c.onend) c.onend({ ok, ms, why: what });
@@ -101,7 +205,8 @@ const audio = {
     const id = ++this.seq;
     const rate = clamp(opts.rate || this.rate(), 0.4, 1.6);
     const c = { id, onstart: opts.onstart, onend: opts.onend, t0: performance.now(), started: 0, timer: null };
-    if (!text || !this.available) {
+    const clip = text ? this._clip(text) : null;
+    if (!text || (!clip && !this.ttsAvailable)) {
       // No voice: report the end on the next tick so callers follow one code path.
       this.cur = c;
       c.timer = setTimeout(() => this._event(id, 'error'), 0);
@@ -110,6 +215,14 @@ const audio = {
     this.cur = c;
     // If the engine never reports back, end the utterance ourselves, generously late.
     c.timer = setTimeout(() => this._event(id, 'timeout'), speechMs(text, rate) * 2 + 2500);
+    if (clip) {
+      this._playClip(clip, c, text, rate);
+      return true;
+    }
+    return this._tts(text, rate, c);
+  },
+  _tts(text, rate, c) {
+    const id = c.id;
     try {
       if (this.native) window.AndroidApp.speak(text, rate, id);
       else {
@@ -138,7 +251,9 @@ const audio = {
   stop() {
     const c = this.cur;
     try {
-      if (this.native) window.AndroidApp.stop();
+      if (c && c.el) {
+        // a recording is playing: nothing to tell the speech engines
+      } else if (this.native) window.AndroidApp.stop();
       else if ('speechSynthesis' in window) speechSynthesis.cancel();
     } catch (e) {}
     if (c) this._event(c.id, 'stop');

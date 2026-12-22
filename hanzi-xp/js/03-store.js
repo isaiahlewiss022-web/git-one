@@ -2,7 +2,8 @@
  * Hanzi XP - 03-store.js
  * Everything the game remembers, in one object, saved to the device.
  *
- *   state.settings   theme ('auto' | 'light' | 'dark'), rate ('slow' | 'normal'), sfx, tiles
+ *   state.settings   theme ('auto' | 'light' | 'dark'), rate ('slow' | 'normal'), sfx, tiles,
+ *                    voice ('recorded' | 'phone')
  *   state.items      one record per studied word (see 05-srs.js)
  *   state.days       the day-by-day record that all XP is computed from (see 00-xp.js):
  *                    days['2026-12-21'] = {
@@ -84,6 +85,7 @@ function cleanState(raw) {
     if (['slow', 'normal'].includes(s.rate)) st.settings.rate = s.rate;
     st.settings.sfx = s.sfx !== false;
     st.settings.tiles = s.tiles === true;
+    if (['recorded', 'phone'].includes(s.voice)) st.settings.voice = s.voice;
   }
   if (raw.items && typeof raw.items === 'object')
     for (const [k, v] of Object.entries(raw.items)) {

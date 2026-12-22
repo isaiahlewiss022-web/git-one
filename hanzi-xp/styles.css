@@ -1562,6 +1562,255 @@ button {
 .fade {
   animation: fade 0.22s ease-out;
 }
+/* ---------- 12. atmosphere: the landscape, sparks and rising lanterns (js/09-scene.js) ---------- */
+:root {
+  --font-kai: 'KaiTi', 'STKaiti', 'Kaiti SC', 'BiauKai', 'AR PL UKai CN', 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', serif;
+}
+body {
+  background:
+    radial-gradient(130% 70% at 50% -10%, var(--table-2), transparent 62%),
+    var(--table);
+  background-attachment: fixed;
+}
+/* a little paper grain over the table */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#app,
+#sheets,
+#toast {
+  position: relative;
+  z-index: 1;
+}
+.hero {
+  position: relative;
+  height: clamp(170px, 48vw, 250px);
+  margin: 2px 0 12px;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.12) inset,
+    0 10px 28px -12px rgba(0, 0, 0, 0.55);
+  isolation: isolate;
+}
+.hero .scene,
+.hero .scene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hero .scene text {
+  font-family: var(--font-kai);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(4, 10, 22, 0.62), rgba(4, 10, 22, 0.12) 38%, transparent 55%);
+  pointer-events: none;
+}
+.score .hero .total {
+  position: absolute;
+  left: 16px;
+  bottom: 10px;
+  z-index: 1;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+}
+.score .hero .total b {
+  color: #fff;
+}
+.score .hero .total span {
+  color: rgba(255, 255, 255, 0.86);
+}
+.score:active .hero {
+  transform: scale(0.992);
+}
+.hero {
+  transition: transform 0.12s ease-out;
+}
+.sc-star {
+  animation: sc-twinkle 3.6s ease-in-out infinite;
+}
+.sc-cloud.a {
+  animation: sc-drift 46s ease-in-out infinite alternate;
+}
+.sc-cloud.b {
+  animation: sc-drift 64s ease-in-out infinite alternate-reverse;
+}
+.sc-mist {
+  animation: sc-drift 30s ease-in-out infinite alternate;
+}
+.sc-ripple {
+  animation: sc-ripple 7s ease-in-out infinite alternate;
+}
+.sc-boat {
+  animation: sc-bob 5s ease-in-out infinite alternate;
+}
+.sc-cranes {
+  animation: sc-fly 38s linear infinite;
+}
+.sc-pulse,
+.sc-halo {
+  animation: sc-pulse 3.2s ease-in-out infinite;
+}
+.sc-lan {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: sc-sway 4.4s ease-in-out infinite alternate;
+}
+.sc-lan.just {
+  animation:
+    sc-light 1.3s ease-out both,
+    sc-sway 4.4s ease-in-out 1.3s infinite alternate;
+}
+@keyframes sc-twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes sc-drift {
+  from {
+    transform: translateX(-18px);
+  }
+  to {
+    transform: translateX(22px);
+  }
+}
+@keyframes sc-ripple {
+  from {
+    transform: translateX(-8px);
+  }
+  to {
+    transform: translateX(8px);
+  }
+}
+@keyframes sc-bob {
+  from {
+    transform: translate(-3px, 0) rotate(-1deg);
+  }
+  to {
+    transform: translate(4px, 1.2px) rotate(1deg);
+  }
+}
+@keyframes sc-fly {
+  from {
+    transform: translate(-40px, 70px);
+  }
+  to {
+    transform: translate(440px, 34px);
+  }
+}
+@keyframes sc-pulse {
+  50% {
+    opacity: 0.62;
+  }
+}
+@keyframes sc-sway {
+  from {
+    transform: rotate(-3.5deg);
+  }
+  to {
+    transform: rotate(3.5deg);
+  }
+}
+@keyframes sc-light {
+  0% {
+    filter: grayscale(1) brightness(0.5);
+    transform: scale(0.9);
+  }
+  45% {
+    filter: brightness(2.1);
+    transform: scale(1.25);
+  }
+  100% {
+    filter: none;
+    transform: scale(1);
+  }
+}
+/* big characters in a brush-like face where the device has one */
+.bigword .hz,
+.result .stampbox {
+  font-family: var(--font-kai);
+}
+/* a right answer */
+.sparks {
+  position: fixed;
+  z-index: 60;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.sparks i {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffcf5a;
+  box-shadow: 0 0 8px 2px rgba(255, 190, 70, 0.75);
+  animation: spark 0.62s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes spark {
+  from {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+    opacity: 0;
+  }
+}
+/* points earned: lanterns drift up behind the result */
+.result {
+  position: relative;
+}
+.result > :not(.rising) {
+  position: relative;
+  z-index: 1;
+}
+.rising {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rising i {
+  position: absolute;
+  bottom: -40px;
+  width: 16px;
+  height: 21px;
+  border-radius: 7px 7px 5px 5px;
+  background: linear-gradient(#ffb056, #e3342b 70%, #a81d1d);
+  box-shadow: 0 0 18px 6px rgba(255, 150, 60, 0.45);
+  opacity: 0;
+  animation: rise-up 6s ease-in both;
+}
+@keyframes rise-up {
+  0% {
+    transform: translate(0, 0) scale(var(--s, 1));
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  60% {
+    transform: translate(14px, -62vh) scale(var(--s, 1));
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-10px, -112vh) scale(var(--s, 1));
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

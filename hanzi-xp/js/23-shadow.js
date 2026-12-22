@@ -8,7 +8,7 @@
 'use strict';
 
 function shadowSentences(n) {
-  return pickSentences(n, { minTiles: 2, maxTiles: 7 });
+  return pickSentences(n, { minTiles: 2, maxTiles: 7, filter: (s) => audio.can(s.zh) });
 }
 
 defineActivity({

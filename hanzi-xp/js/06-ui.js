@@ -130,9 +130,10 @@ function speakBtn(text, opts) {
   const b = h('button', { class: 'spk' + (opts.big ? ' big' : ''), type: 'button', 'aria-label': opts.label || 'Play', html: ICON.speaker });
   b.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (!audio.available) return toast('No Chinese voice on this device. See Settings.');
+    const t = typeof text === 'function' ? text() : text;
+    if (!audio.can(t)) return toast('No Chinese voice on this device. See Settings.');
     b.classList.add('on');
-    audio.speak(typeof text === 'function' ? text() : text, { rate: opts.rate, onend: () => b.classList.remove('on') });
+    audio.speak(t, { rate: opts.rate, onend: () => b.classList.remove('on') });
   });
   return b;
 }

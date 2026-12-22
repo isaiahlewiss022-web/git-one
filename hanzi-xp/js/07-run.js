@@ -192,6 +192,7 @@ function startRound(key, opts) {
     run.touch();
     audio.sfx('good');
     audio.haptic('good');
+    sparks(screenEl.querySelector('.right') || document.querySelector('.runbar .title'));
   };
   run.miss = (target, info) => {
     run.touch();
@@ -244,6 +245,7 @@ function startRound(key, opts) {
       h(
         'div',
         { class: 'result stack' },
+        big != null ? risingLanterns() : null,
         h('div', null, h('div', { class: 'stampbox ' + stampCls, lang: 'zh-CN', 'aria-hidden': 'true' }, stampChar)),
         big != null ? h('div', { class: 'big num' }, big) : null,
         h('h2', null, title),

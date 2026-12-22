@@ -5,6 +5,11 @@
  */
 'use strict';
 
+// The name a line of Chinese has in the recorded voice pack: its text without spaces or punctuation.
+function voiceKey(t) {
+  return String(t).replace(/[\s，。？！、；：“”‘’（）《》,.?!;:"'()…—\-·]/g, '');
+}
+
 const DAY = 86400000,
   HOUR = 3600000,
   MIN = 60000;

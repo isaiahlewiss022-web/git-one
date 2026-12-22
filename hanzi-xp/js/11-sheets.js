@@ -125,7 +125,7 @@ function openSettings() {
   // voice
   const voiceLine = h('div', { class: 'muted small' });
   const paintVoice = () => {
-    voiceLine.textContent = audio.available ? 'A Chinese voice is ready.' : audio.native ? 'No Chinese voice on this phone yet. Install one in the phone’s voice settings.' : 'This browser has no Chinese voice. Listening tasks stay closed here.';
+    voiceLine.textContent = audio.recorded ? 'Recorded voice: ' + audio.pack.voice + (audio.ttsAvailable ? '. Lines without a recording use this device’s voice.' : '.') : audio.available ? 'A Chinese voice is ready.' : audio.native ? 'No Chinese voice on this phone yet. Install one in the phone’s voice settings.' : 'This browser has no Chinese voice. Listening tasks stay closed here.';
   };
   paintVoice();
   audio.listeners.add(paintVoice);
@@ -143,6 +143,24 @@ function openSettings() {
           },
         },
         'Voice settings',
+      )
+    : null;
+
+  const voicePick = audio.pack
+    ? row(
+        'Which voice',
+        'The recorded voice, or the one built into this device.',
+        chips(
+          [
+            { v: 'recorded', label: audio.pack.voice },
+            { v: 'phone', label: 'Device' },
+          ],
+          state.settings.voice === 'phone' ? 'phone' : 'recorded',
+          (v) => {
+            setSetting('voice', v);
+            paintVoice();
+          },
+        ),
       )
     : null;
 
@@ -196,6 +214,7 @@ function openSettings() {
     row('Theme', 'Auto follows your phone.', chips([{ v: 'auto', label: 'Auto' }, { v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }], state.settings.theme, (v) => { setSetting('theme', v); applyTheme(); })),
     row('Speech speed', null, chips([{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }], state.settings.rate, (v) => setSetting('rate', v))),
     h('div', { class: 'setrow' }, h('div', null, h('div', null, h('b', null, 'Voice')), voiceLine), h('div', { class: 'row' }, test, voiceSet)),
+    voicePick,
     row('Sounds and vibration', 'Clicks and chimes. Speech is separate.', onOff(state.settings.sfx, (v) => setSetting('sfx', v))),
     row('Answer with tiles', 'For when you have no Chinese keyboard. Typing teaches more.', onOff(state.settings.tiles, (v) => setSetting('tiles', v))),
     h('div', { class: 'label', style: 'margin-top:10px' }, 'Backup'),
@@ -210,7 +229,7 @@ function openSettings() {
     h(
       'p',
       { class: 'muted small' },
-      'Words: complete-hsk-vocabulary (MIT) with CC-CEDICT definitions (CC BY-SA 4.0). Characters and strokes: Make Me a Hanzi (LGPL-3.0 and Arphic Public License). Sentences: iam-nazmul/chinese (MIT) and Tatoeba through hsk-annotated-corpus (CC BY 2.0 FR). Writing: Hanzi Writer (MIT). Numerals: Barlow Condensed (OFL). ' + (audio.native ? 'App build ' + appVersion() + '.' : ''),
+      'Words: complete-hsk-vocabulary (MIT) with CC-CEDICT definitions (CC BY-SA 4.0). Characters and strokes: Make Me a Hanzi (LGPL-3.0 and Arphic Public License). Sentences: iam-nazmul/chinese (MIT) and Tatoeba through hsk-annotated-corpus (CC BY 2.0 FR). Writing: Hanzi Writer (MIT). Numerals: Barlow Condensed (OFL). Recorded voice made with ElevenLabs. ' + (audio.native ? 'App build ' + appVersion() + '.' : ''),
     ),
   );
   const armReset = () =>
@@ -219,7 +238,7 @@ function openSettings() {
       h('button', { class: 'btn sm danger', type: 'button', onclick: () => setKids(resetBox, h('p', null, 'This erases every word, score and streak on this device.'), holdSeal('Hold to erase everything', () => { resetAll(); closeAllSheets(); go('home'); toast('Started over'); }, { ms: 2500 }), h('button', { class: 'link', type: 'button', onclick: armReset }, 'Keep my progress')) }, 'Erase all progress'),
     );
   armReset();
-  openSheet('Settings', body, { onClose: () => audio.listeners.delete(paintVoice) });
+  openSheet('Settings', body, { onClose: () => { audio.listeners.delete(paintVoice); audio._changed(); } });
 }
 function appVersion() {
   try {

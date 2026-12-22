@@ -52,7 +52,7 @@ android {
 // assets before every build, so a build on a computer and a build on GitHub cannot differ.
 tasks.register('syncWeb', Sync) {
     from('../..') {
-        include 'index.html', 'styles.css', 'js/**', 'data/**', 'vendor/**', 'fonts/**', 'icons/icon.svg'
+        include 'index.html', 'styles.css', 'js/**', 'data/**', 'vendor/**', 'fonts/**', 'icons/icon.svg', 'voice/**'
     }
     into 'src/main/assets/www'
 }

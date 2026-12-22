@@ -101,7 +101,13 @@ SCREENS.home = function (p) {
   const score = h(
     'button',
     { class: 'score', type: 'button', 'aria-label': 'Today ' + sc.total + ' XP. Open the ledger.', onclick: () => openLedger() },
-    h('div', { class: 'total' }, totalEl, h('span', null, 'XP TODAY')),
+    h(
+      'div',
+      { class: 'hero' },
+      // Before a celebration the lantern of the activity just finished is still dark; it lights as the score counts up.
+      sceneEl({ keys: sc.keys, just: cel ? cel.key : null, rank: XP.rankFor(Day.lifetime()).index }),
+      h('div', { class: 'total' }, totalEl, h('span', null, 'XP TODAY')),
+    ),
     tally,
   );
 

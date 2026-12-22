@@ -157,7 +157,7 @@ function cardKind(w) {
   const it = state.items[w.s];
   const s = it ? it.s : 1;
   if (s <= 1) return 'meaning';
-  if (s === 2) return audio.available ? 'listen' : 'meaning';
+  if (s === 2) return audio.can(w.s) ? 'listen' : 'meaning';
   const writable = canWrite(w) && w.s.length <= 2;
   if (s === 3 || !writable) return 'recall';
   if (s === 4) return 'write';
