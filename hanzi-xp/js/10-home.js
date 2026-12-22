@@ -68,6 +68,11 @@ SCREENS.home = function (p) {
   const cel = p.celebrate || null;
   // Before the first activity of the day, show the streak bonus that activity will get.
   const sShown = sc.keys.length ? sc.s : XP.streakTenths(streak + 1);
+  const nx = nextUp();
+  // The valley behind everything. Before a celebration the lantern of the activity just finished
+  // is still dark; it lights as the score counts up.
+  World.mode('home');
+  World.paint({ just: cel ? cel.key : null });
 
   // ---- top bar ----
   setKids(
@@ -101,14 +106,8 @@ SCREENS.home = function (p) {
   const score = h(
     'button',
     { class: 'score', type: 'button', 'aria-label': 'Today ' + sc.total + ' XP. Open the ledger.', onclick: () => openLedger() },
-    h(
-      'div',
-      { class: 'hero' },
-      // Before a celebration the lantern of the activity just finished is still dark; it lights as the score counts up.
-      sceneEl({ keys: sc.keys, just: cel ? cel.key : null, rank: XP.rankFor(Day.lifetime()).index }),
-      h('div', { class: 'total' }, totalEl, h('span', null, 'XP TODAY')),
-    ),
-    tally,
+    // The hero is a window onto the valley: the lanterns and the hills show through it.
+    h('div', { class: 'hero' }, h('div', { class: 'total' }, totalEl, h('span', null, 'XP TODAY')), tally),
   );
 
   const kids = [score];
@@ -119,7 +118,8 @@ SCREENS.home = function (p) {
 
   // ---- the ten activities ----
   for (const tier of [1, 2]) {
-    kids.push(h('div', { class: 'tier' }, h('span', { class: 'label' }, TIER_NAME[tier]), h('span', { class: 'label' }, 'points')));
+    const box = h('section', { class: 'tierbox' }, h('div', { class: 'tier' }, h('span', { class: 'label' }, TIER_NAME[tier]), h('span', { class: 'label' }, 'points')));
+    kids.push(box);
     for (const a of XP.ACTS.filter((q) => q.tier === tier)) {
       const def = ACTIVITY[a.key];
       const done = Day.entry(a.key);
@@ -129,7 +129,7 @@ SCREENS.home = function (p) {
       else status = r.line;
       const row = h(
         'button',
-        { class: 'act tier' + tier + (done ? ' done' : !r.ok && !(def && def.open) ? ' locked' : '') + (cel && cel.key === a.key ? ' landing' : ''), type: 'button', onclick: () => openActivity(a.key) },
+        { class: 'act tier' + tier + (done ? ' done' : !r.ok && !(def && def.open) ? ' locked' : '') + (cel && cel.key === a.key ? ' landing' : '') + (nx && nx.key === a.key ? ' nextup' : ''), type: 'button', onclick: () => openActivity(a.key) },
         h('span', { class: 'tile tag', lang: 'zh-CN', 'aria-hidden': 'true' }, a.tag),
         h('span', { class: 'text' }, h('span', { class: 'name' }, a.name), h('span', { class: 'status' }, status)),
         h('span', { class: 'pts' }, String(a.xp)),
@@ -141,7 +141,7 @@ SCREENS.home = function (p) {
         : canUndo
           ? h('button', { class: 'logbtn', type: 'button', 'aria-label': 'Undo the ' + a.name + ' log', onclick: () => undoLogged(a.key) }, 'Undo')
           : null;
-      kids.push(h('div', { class: 'actwrap' + (side ? ' haslog' : '') }, row, side));
+      box.append(h('div', { class: 'actwrap' + (side ? ' haslog' : '') }, row, side));
     }
   }
 
@@ -185,7 +185,7 @@ SCREENS.home = function (p) {
       ),
     );
   } else if (studiedCount()) {
-    kids.push(h('p', { class: 'muted small', style: 'margin-top:14px' }, 'The daily Dare opens once you have studied ' + DARE_MIN_WORDS + ' words.'));
+    kids.push(h('p', { class: 'small', style: 'margin:2px 4px 14px' }, 'The daily Dare opens once you have studied ' + DARE_MIN_WORDS + ' words.'));
   }
 
   // ---- streak and rank ----
@@ -195,13 +195,16 @@ SCREENS.home = function (p) {
     cells.push(h('i', { class: XP.doneKeys(state.days[k]).length ? 'on' : '', title: fmtDay(k) }));
   }
   const toNext = streak ? 7 - (streak % 7) : 7;
-  kids.push(
+  const almanac = h(
+    'section',
+    { class: 'tierbox pad' },
     h('div', { class: 'tier' }, h('span', { class: 'label' }, 'Last 35 days'), h('span', { class: 'label' }, 'streak ' + XP.fmtMult(XP.streakTenths(streak)))),
     h('div', { class: 'almanac', role: 'img', 'aria-label': streak + ' days in a row' }, cells),
     h('p', { class: 'muted small' }, XP.streakTenths(streak) >= 15 ? 'Streak bonus is at its ×1.5 ceiling.' : plural(toNext, 'more day') + ' in a row for ' + XP.fmtMult(XP.streakTenths(streak) + 1) + '. Any one activity keeps the streak.'),
   );
   const rank = XP.rankFor(life);
-  kids.push(
+  kids.push(almanac);
+  almanac.append(
     h(
       'div',
       { class: 'rank' },
@@ -210,7 +213,7 @@ SCREENS.home = function (p) {
         'div',
         { class: 'grow stack tight' },
         h('div', null, h('b', null, rank.english), ' ', h('span', { class: 'muted' }, rank.pinyin)),
-        h('div', { class: 'meter' }, h('i', { style: 'width:' + Math.round(rank.progress * 100) + '%' })),
+        rankPath(rank),
         h('div', { class: 'muted small' }, life.toLocaleString('en') + ' XP in all' + (rank.next ? ' · ' + (rank.next.at - life).toLocaleString('en') + ' to ' + rank.next.english : '')),
       ),
     ),
@@ -219,7 +222,6 @@ SCREENS.home = function (p) {
   screenEl.scrollTop = 0;
 
   // ---- the Next button ----
-  const nx = nextUp();
   if (nx) {
     const a = XP.ACT[nx.key];
     const gain = XP.gainIf(state.days, key, nx.key);
@@ -241,19 +243,42 @@ SCREENS.home = function (p) {
 
   // ---- the count after a round ----
   if (cel) {
-    const from = cel.before.total,
-      to = sc.total,
-      t0 = performance.now(),
-      dur = 700;
-    const tick = (t) => {
-      if (!totalEl.isConnected) return;
-      const k = Math.min(1, (t - t0) / dur);
-      totalEl.textContent = String(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    countUp(totalEl, cel.before.total, sc.total, 900);
+    audio.sfx('light');
     setTimeout(() => {
-      if (totalEl.isConnected) totalEl.textContent = String(to);
-    }, dur + 200);
+      const row = screenEl.querySelector('.act.landing .tag');
+      if (row) sparks(row, { n: 10 });
+      if (totalEl.isConnected) sparks(totalEl, { n: 14, reach: 1.3 });
+    }, 650);
   }
 };
+
+// The way up to the next rank, as a mountain path: the walked part is lit, a lantern marks where
+// the player stands, and the next title waits at the summit.
+function rankPath(rank) {
+  const t = clamp(rank.progress, 0, 1);
+  const P = [
+    [10, 52],
+    [150, 50],
+    [282, 14],
+  ];
+  const at = (k) => (1 - t) * (1 - t) * P[0][k] + 2 * (1 - t) * t * P[1][k] + t * t * P[2][k];
+  const d = 'M' + P[0] + ' Q' + P[1] + ' ' + P[2];
+  const pct = Math.round(t * 100);
+  return h('div', {
+    class: 'rankpath',
+    role: 'img',
+    'aria-label': rank.next ? pct + '% of the way to ' + rank.next.english : 'The highest rank',
+    html:
+      '<svg viewBox="0 0 320 60" preserveAspectRatio="none">' +
+      '<path class="hill" d="M0,60 V55 Q150,53 282,12 Q292,10 300,24 T320,38 V60 Z"/>' +
+      '<path class="hill far" d="M0,60 V44 C30,40 50,30 80,34 C120,40 140,50 200,50 V60 Z"/>' +
+      '<path class="trail" d="' + d + '"/>' +
+      '<path class="walked" pathLength="100" stroke-dasharray="' + pct + ' 100" d="' + d + '"/>' +
+      '<path class="gate" d="M274,10 h16 M277,10 v-9 M287,10 v-9 M273,2.500 h18 M275.500,5 h13"/>' +
+      '<circle class="halo" cx="' + at(0).toFixed(1) + '" cy="' + at(1).toFixed(1) + '" r="9"/>' +
+      '<circle class="me" cx="' + at(0).toFixed(1) + '" cy="' + at(1).toFixed(1) + '" r="3.2"/>' +
+      '</svg>' +
+      (rank.next ? '<span class="peak" lang="zh-CN">' + rank.next.hanzi + '</span>' : ''),
+  });
+}

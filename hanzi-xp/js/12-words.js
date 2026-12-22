@@ -62,6 +62,7 @@ function openWord(w) {
   openSheet(w.s, h('div', { class: 'stack' }, wordCard(w), info, queueBtn));
 }
 SCREENS.words = function () {
+  World.mode('calm');
   const n = studiedCount();
   const due = dueWords().length;
   setKids(
@@ -70,9 +71,19 @@ SCREENS.words = function () {
   );
   const input = h('input', { type: 'search', placeholder: 'Search: 你好, nihao or hello', 'aria-label': 'Search words', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const list = h('div');
+  // A word is a paper tile: the characters in practice squares, and five small lanterns, one lit
+  // for each rung it has climbed.
   const rowFor = (w) => {
     const st = wordStatus(w);
-    return h('button', { class: 'wrow', type: 'button', onclick: () => openWord(w) }, h('span', { class: 'hz', lang: 'zh-CN' }, w.s), h('span', { class: 'grow' }, h('span', { class: 'py small' }, pyText(w.y)), h('span', { class: 'en', style: 'display:block' }, gloss(w))), h('span', { class: 'st' + (st.due ? ' due' : '') }, st.text));
+    const it = state.items[w.s];
+    const meter = it ? h('span', { class: 'rung', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5].map((r) => h('i', { class: r <= it.s ? 'on' : '' }))) : null;
+    return h(
+      'button',
+      { class: 'wrow', type: 'button', onclick: () => openWord(w) },
+      h('span', { class: 'hz glyph' + (w.s.length > 2 ? ' long' : ''), lang: 'zh-CN' }, [...w.s].map((c) => h('span', { class: 'gc' }, c))),
+      h('span', { class: 'grow' }, h('span', { class: 'py small' }, pyText(w.y)), h('span', { class: 'en', style: 'display:block' }, gloss(w))),
+      h('span', { class: 'stw' }, meter, h('span', { class: 'st' + (st.due ? ' due' : '') }, st.text)),
+    );
   };
   const paint = () => {
     const q = input.value;
@@ -85,7 +96,7 @@ SCREENS.words = function () {
     if (!words.length) return setKids(list, h('p', { class: 'muted', style: 'padding:16px 0' }, 'No words yet. Guess First teaches your first five. You can also search the whole dictionary above and queue any word.'));
     const counts = [0, 0, 0, 0, 0, 0];
     for (const w of words) counts[state.items[w.s].s]++;
-    setKids(list, h('p', { class: 'muted small', style: 'padding:10px 0 2px' }, [1, 2, 3, 4, 5].map((r) => RUNGS[r] + ' ' + counts[r]).join(' · ')), words.slice(0, 400).map(rowFor));
+    setKids(list, h('div', { class: 'rungsum' }, [1, 2, 3, 4, 5].map((r) => h('span', { class: 'rs' + (counts[r] ? ' has' : '') }, h('b', { class: 'num' }, String(counts[r])), h('span', null, RUNGS[r])))), words.slice(0, 400).map(rowFor));
   };
   let t = null;
   input.addEventListener('input', () => {
@@ -93,6 +104,7 @@ SCREENS.words = function () {
     t = setTimeout(paint, 120);
   });
   setKids(screenEl, h('div', { class: 'search' }, h('span', { class: 'ico', html: ICON.search }), input), list);
+  list.className = 'wlist';
   setKids(bottomEl);
   screenEl.scrollTop = 0;
   paint();

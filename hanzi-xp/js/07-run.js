@@ -27,7 +27,10 @@
  *   run.later(fn, ms)   a timer that dies with the card
  *   run.say(text, o)    speak; a Promise of {ok, ms} that only resolves while this card is still up
  *   run.wait(ms)        a Promise that only resolves while this card is still up
- *   run.hit()           a right answer (sound)
+ *   run.hit()           a right answer: a plucked note that climbs with the run of right answers,
+ *                       sparks, a warmer valley. run.cheer(el) is the same for a smaller right move.
+ *   run.flub()          how a miss looks and sounds (run.miss calls it; use it alone where a wrong
+ *                       answer has no other cost)
  *   run.miss(target, info)  a wrong answer. target: a word, a sentence, or null. Pulls the word
  *                       forward, writes the mistakes book (info: {mode, given, book: false to skip
  *                       the book}), costs a life in the Dare. Returns false when the round is over.
@@ -62,6 +65,7 @@ function startRound(key, opts) {
     practice: Day.isDone(key) && !opts.dare,
     lives: opts.dare ? 3 : null,
     misses: 0,
+    combo: 0, // right answers in a row: only for show (sound, glow), never for scoring
     alive: true,
     lost: false,
     touched: false,
@@ -77,15 +81,22 @@ function startRound(key, opts) {
   const stepsEl = h('div', { class: 'steps', 'aria-hidden': 'true' });
   const countEl = h('span', { class: 'count' });
   const livesEl = h('span', { class: 'lives', hidden: !run.dare });
+  const comboEl = h('span', { class: 'combo', hidden: true, 'aria-hidden': 'true' });
+  // Progress is a string of small lanterns, one for each step; a long round gets a line of light.
+  let shownDone = 0;
   const paintBar = () => {
     const n = run._total;
     if (n > 0 && n <= 12) {
-      setKids(stepsEl, Array.from({ length: n }, (_, i) => h('i', { class: i < run._done ? 'on' : '' })));
+      stepsEl.className = 'steps';
+      stepsEl.style.setProperty('--n', n);
+      setKids(stepsEl, Array.from({ length: n }, (_, i) => h('i', { class: i < run._done ? 'on' + (i >= shownDone ? ' just' : '') : '' })));
       countEl.textContent = '';
     } else {
-      setKids(stepsEl);
+      stepsEl.className = 'steps long';
+      setKids(stepsEl, n ? h('b', { style: 'transform:scaleX(' + clamp(run._done / n, 0, 1).toFixed(3) + ')' }) : null);
       countEl.textContent = n ? Math.min(run._done + 1, n) + ' / ' + n : '';
     }
+    shownDone = run._done;
     if (run.dare) {
       setKids(livesEl, [0, 1, 2].map((i) => h('span', { class: 'ico' + (i < run.lives ? '' : ' gone'), html: ICON.heart })));
       livesEl.setAttribute('aria-label', run.lives + ' lives left');
@@ -97,15 +108,33 @@ function startRound(key, opts) {
       'div',
       { class: 'runbar' },
       h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Leave this round', html: ICON.close, onclick: () => run.quit() }),
-      h('span', { class: 'title' }, h('span', { class: 'hz', lang: 'zh-CN' }, a.tag), a.name + (run.dare ? ' · Dare' : '')),
+      // In the Dare the bar also carries three hearts, so the title is short: the red 敢 seal says it.
+      run.dare ? h('span', { class: 'title indare', 'aria-label': a.name + ', Dare' }, h('span', { class: 'hz', lang: 'zh-CN', 'aria-hidden': 'true' }, a.tag), h('span', { class: 'dareseal', lang: 'zh-CN', 'aria-hidden': 'true' }, '敢'), 'Dare') : h('span', { class: 'title' }, h('span', { class: 'hz', lang: 'zh-CN' }, a.tag), a.name),
       stepsEl,
       countEl,
+      comboEl,
       livesEl,
     ),
   );
   setKids(screenEl, run.card);
   setKids(bottomEl);
   paintBar();
+  World.mode('round');
+  enterScreen();
+  // The run of right answers: a small seal in the bar, a warmer valley, a higher note.
+  const paintCombo = (bump) => {
+    comboEl.hidden = run.combo < 2;
+    comboEl.textContent = '×' + run.combo;
+    comboEl.style.setProperty('--k', Math.min(run.combo, 8));
+    if (bump && run.combo >= 2) {
+      comboEl.classList.remove('bump');
+      void comboEl.offsetWidth;
+      comboEl.classList.add('bump');
+      // a run of five, and of eight, is worth a small burst of its own
+      if (run.combo === 5 || run.combo === 8) sparks(comboEl, { n: 12, reach: 0.8 });
+    }
+    World.warm(run.combo);
+  };
 
   run._leave = () => {
     const fns = run._cleanups;
@@ -190,9 +219,37 @@ function startRound(key, opts) {
   };
   run.hit = () => {
     run.touch();
-    audio.sfx('good');
+    run.combo++;
+    audio.pluck(run.combo);
     audio.haptic('good');
-    sparks(screenEl.querySelector('.right') || document.querySelector('.runbar .title'));
+    paintCombo(true);
+    const at = screenEl.querySelector('.opt.right, .tray.right') || screenEl.querySelector('.typebox, .tzg, .ring') || document.querySelector('.runbar .title');
+    if (at.classList.contains('typebox') || at.classList.contains('tzg')) at.classList.add('glow');
+    sparks(at, { n: 10 + Math.min(run.combo, 6) * 2, reach: 1 + Math.min(run.combo, 6) * 0.06 });
+  };
+  // A right move that is not a whole answer (a pair matched on a board): the same small reward.
+  run.cheer = (el) => {
+    run.combo++;
+    audio.pluck(run.combo);
+    paintCombo(true);
+    sparks(el, { n: 8 });
+  };
+  // What a miss looks and sounds like: a low note, the lantern light flickers, the answer shakes.
+  // Only for show; run.miss() is the one that counts.
+  run.flub = () => {
+    run.combo = 0;
+    paintCombo(false);
+    audio.sfx('low');
+    World.flicker();
+    stepsEl.classList.remove('flick');
+    void stepsEl.offsetWidth;
+    stepsEl.classList.add('flick');
+    const at = screenEl.querySelector('.typebox, .tzg');
+    if (at && !screenEl.querySelector('.opt.wrong, .tray.wrong')) {
+      at.classList.remove('shake');
+      void at.offsetWidth;
+      at.classList.add('shake');
+    }
   };
   run.miss = (target, info) => {
     run.touch();
@@ -200,7 +257,7 @@ function startRound(key, opts) {
     info = Object.assign({ src: key }, info || {});
     if (target && target.zh) missSentence(target, info);
     else if (target && target.s) missWord(target, info);
-    audio.sfx('bad');
+    run.flub();
     audio.haptic('bad');
     if (run.dare && !run.lost) {
       run.lives--;
@@ -227,7 +284,8 @@ function startRound(key, opts) {
       body.append(h('div', { style: 'margin-top:6px' }, h('div', { class: 'hz', lang: 'zh-CN' }, f.sent.zh), h('div', { class: 'd' }, f.sent.py), h('div', null, f.sent.en)));
       spk = speakBtn(f.sent.zh);
     }
-    const el = h('div', { class: 'fb fade' + cls, role: 'status' }, body, spk);
+    const mark = h('span', { class: 'mark', lang: 'zh-CN', 'aria-hidden': 'true' }, f.ok === true ? '对' : f.ok === 'almost' ? '近' : '错');
+    const el = h('div', { class: 'fb fade' + cls, role: 'status' }, mark, body, spk);
     run.card.append(el);
     const btn = run.button(f.label || 'Continue', () => f.next && f.next());
     requestAnimationFrame(() => {
@@ -240,18 +298,33 @@ function startRound(key, opts) {
   const resultCard = (stampCls, stampChar, big, title, lines, params) => {
     run.token++;
     run._leave();
+    const won = run.dare && !run.lost;
+    const bigEl = big != null ? h('div', { class: 'big num' }, plus(big)) : null;
     setKids(
       run.card,
       h(
         'div',
-        { class: 'result stack' },
-        big != null ? risingLanterns() : null,
-        h('div', null, h('div', { class: 'stampbox ' + stampCls, lang: 'zh-CN', 'aria-hidden': 'true' }, stampChar)),
-        big != null ? h('div', { class: 'big num' }, big) : null,
+        { class: 'result stack' + (big != null ? ' paid' : '') },
+        run.lost ? null : risingLanterns(big != null ? 11 : 5),
+        h('div', { class: 'stampwrap' }, h('div', { class: 'stampbox ' + stampCls, lang: 'zh-CN', 'aria-hidden': 'true' }, stampChar)),
+        bigEl,
         h('h2', null, title),
-        (lines || []).map((l) => h('p', { class: 'muted' }, l)),
+        h('div', { class: 'lines stack tight' }, (lines || []).map((l) => h('p', { class: 'muted' }, l))),
       ),
     );
+    run.card.classList.remove('fade');
+    // The seal comes down first; the points count up once it has landed.
+    if (bigEl) {
+      bigEl.textContent = plus(0);
+      setTimeout(() => bigEl.isConnected && countUp(bigEl, 0, big, 800, plus), 380);
+      setTimeout(() => bigEl.isConnected && sparks(bigEl, { n: 18, reach: 1.5 }), 1200);
+    }
+    setTimeout(() => run.card.isConnected && audio.sfx('stamp'), 240);
+    if (won) setTimeout(() => run.card.isConnected && fireworks(), 500);
+    // the valley comes out from behind its veil for the result
+    World.mode('result');
+    World.warm(big != null ? 6 : 0);
+    comboEl.hidden = true;
     screenEl.scrollTop = 0;
     setKids(bottomEl, h('button', { class: 'btn primary wide', type: 'button', onclick: () => endRound(params) }, 'Back to the table'));
     const b = bottomEl.querySelector('button');
@@ -276,7 +349,7 @@ function startRound(key, opts) {
     flushLocal();
     const after = Day.score();
     const gain = after.total - before.total;
-    audio.sfx(gain > 0 ? 'win' : 'good');
+    audio.sfx(gain > 0 ? 'chord' : 'good');
     audio.haptic('good');
     const lines = (sum.lines || []).slice();
     let title;
@@ -297,7 +370,7 @@ function startRound(key, opts) {
       if (parts.length > 1 || gain !== a.xp) lines.unshift(parts.join(' · '));
     }
     lines.push('Today: ' + after.total + ' XP');
-    resultCard(run.dare ? '' : 'green', run.dare ? '敢' : a.tag, gain > 0 ? plus(gain) : null, title, lines, gain > 0 ? { celebrate: { key, before, after, dare: run.dare } } : null);
+    resultCard(run.dare ? '' : 'green', run.dare ? '敢' : a.tag, gain > 0 ? gain : null, title, lines, gain > 0 ? { celebrate: { key, before, after, dare: run.dare } } : null);
   };
   run.quit = () => {
     if (!run.alive) return;

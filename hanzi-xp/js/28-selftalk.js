@@ -70,7 +70,7 @@ defineActivity({
           'div',
           { class: 'stiles', style: 'justify-content:center' },
           words.map((w) => {
-            const b = h('button', { class: 'stile', type: 'button', 'aria-pressed': 'false' }, h('span', { lang: 'zh-CN' }, w.s), h('small', null, gloss(w).slice(0, 14)));
+            const b = h('button', { class: 'stile', type: 'button', 'aria-pressed': 'false' }, h('span', { lang: 'zh-CN' }, w.s), h('small', null, gloss(w).split(';')[0]));
             b.addEventListener('click', () => {
               const on = !used.has(w.s);
               on ? used.add(w.s) : used.delete(w.s);

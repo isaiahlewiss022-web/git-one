@@ -39,6 +39,9 @@ XP is never stored. It is computed from the record of what was done each day
 
 - `js/00-xp.js` the scoring engine (pure; `node tools/test-engine.js` runs its tests)
 - `js/01`…`08` helpers, data, saved state, speech, memory model, shell, round runner, answer parts
+- `js/09-scene.js` the world behind the game: an ink-painting valley that follows the clock, lights a
+  lantern for each activity done today and fills in as the rank rises; also sparks, fireworks, the
+  drifting fireflies and petals (all cosmetic; the look itself is described at the top of `styles.css`)
 - `js/10`…`12` home, sheets (ledger, log, settings), words
 - `js/20`…`29` the ten activities, one file each
 - `js/c-*.js` hand-written content: starter sentences, teaching order, culture cards, prompts
@@ -54,6 +57,10 @@ Words, characters, sentences and stroke data are the same HSK 1 to 6 set as Hanz
 The game speaks with a recorded voice when it has a clip for the line, and with the device's own
 Chinese voice when it does not. The clips live in `voice/`: `index.js` lists them and the
 `pN.bin` files hold the audio (Ogg Opus). Settings has a switch between the two voices.
+
+Every clip was checked by a Mandarin speech recognizer against the word's pinyin. Clips that did
+not match were recorded again until they did; about 700 lines that never passed (mostly single
+characters) have no clip on purpose, so the device voice speaks them.
 
 To record more lines, or another voice:
 

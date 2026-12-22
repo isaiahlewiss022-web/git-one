@@ -89,7 +89,8 @@ defineActivity({
           if (state.items[w.s].s > before) up++;
         } else {
           run.touch();
-          audio.sfx(outcome === 'almost' ? 'tick' : 'bad');
+          if (outcome === 'almost') audio.sfx('tick');
+          else run.flub();
           const n = back.get(w.s) || 0;
           if (n < 2) {
             back.set(w.s, n + 1);

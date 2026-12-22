@@ -15,7 +15,8 @@
  *   audio.say(text, {rate})                     the same as a Promise of {ms, ok}; never rejects
  *   audio.stop()
  *   audio.available                             is there a Chinese voice?
- *   audio.sfx(kind)                             'tap' | 'good' | 'bad' | 'clack' | 'stamp' | 'tick' | 'win'
+ *   audio.sfx(kind)                             'tap' | 'good' | 'bad' | 'clack' | 'stamp' | 'tick' | 'win' | 'low' | 'chord' | 'light'
+ *   audio.pluck(n)                              a right answer: a plucked note that climbs with n in a row
  *   audio.haptic(kind)                          'tap' | 'tick' | 'good' | 'bad' | 'heavy' (Android only)
  */
 'use strict';
@@ -320,8 +321,57 @@ const audio = {
         this._tone(c, t, 120, 0.18, 'sine', 0.2, 60);
       } else if (kind === 'win') {
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this._tone(c, t + i * 0.09, f, 0.22, 'sine', 0.06));
+      } else if (kind === 'low') {
+        // a miss: one soft low string
+        this._pluck(c, t, 146.83, 0.1, 0.7);
+      } else if (kind === 'chord') {
+        // a round finished: a rolled chord up the pentatonic scale
+        [293.66, 392, 440, 587.33, 783.99, 880, 1174.66].forEach((f, i) => this._pluck(c, t + i * 0.085, f, 0.075, 1.3));
+      } else if (kind === 'light') {
+        // a lantern lighting
+        this._pluck(c, t, 1174.66, 0.035, 0.5);
+        this._pluck(c, t + 0.07, 1760, 0.03, 0.6);
       }
     } catch (e) {}
+  },
+  // A right answer plucks one note of a pentatonic scale; `n` (1, 2, 3...) is how many right in a
+  // row, so a run of right answers climbs the scale.
+  pluck(n) {
+    if (!state.settings.sfx) return;
+    try {
+      const c = this._ctx();
+      if (!c) return;
+      const i = clamp((n || 1) - 1, 0, this.SCALE.length - 1);
+      const t = c.currentTime + 0.005;
+      this._pluck(c, t, this.SCALE[i], 0.11, 0.9);
+      if (i >= 2) this._pluck(c, t + 0.06, this.SCALE[i - 2], 0.045, 0.7); // a second string joins in
+    } catch (e) {}
+  },
+  SCALE: [293.66, 329.63, 392, 440, 493.88, 587.33, 659.25, 783.99, 880, 987.77, 1174.66], // D E G A B, a guzheng tuning
+  // One plucked string, guzheng-like: a bright attack that dulls quickly, a slight downward bend.
+  _pluck(c, t, f, vol, dur) {
+    const lp = c.createBiquadFilter(),
+      g = c.createGain();
+    lp.type = 'lowpass';
+    lp.Q.value = 1.2;
+    lp.frequency.setValueAtTime(Math.min(9000, f * 9), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(300, f * 1.6), t + dur * 0.5);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(vol * 0.3, t + dur * 0.22);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const [type, mult, det] of [['sawtooth', 1, 0], ['triangle', 2, 4]]) {
+      const o = c.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f * mult * 1.012, t);
+      o.frequency.exponentialRampToValueAtTime(f * mult, t + 0.07);
+      o.detune.value = det;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + dur + 0.03);
+    }
+    lp.connect(g).connect(c.destination);
+    this._noise(c, t, 0.012, vol * 0.5, 3800); // the nail on the string
   },
   // Keep the phone's screen on while the player speaks without touching it (Android only).
   keepAwake(on) {

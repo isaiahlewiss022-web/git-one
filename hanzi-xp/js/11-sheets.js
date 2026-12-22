@@ -13,7 +13,7 @@ function openLedger() {
   const rows = [];
   for (const a of XP.ACTS) {
     const e = d.done[a.key];
-    rows.push(h('tr', { class: e ? '' : 'off' }, h('td', null, h('span', { class: 'hz', lang: 'zh-CN', 'aria-hidden': 'true' }, a.tag), ' ', a.name, h('div', { class: 'muted small' }, a.rule + (e && e.via === 'log' ? ' · logged' : ''))), h('td', null, e ? String(a.xp) : '·')));
+    rows.push(h('tr', { class: e ? '' : 'off' }, h('td', null, h('div', { class: 'lrow' }, h('span', { class: 'lant' + (e ? ' lit' : ''), lang: 'zh-CN', 'aria-hidden': 'true' }, a.tag), h('div', null, a.name, h('div', { class: 'muted small' }, a.rule + (e && e.via === 'log' ? ' · logged' : ''))))), h('td', null, e ? String(a.xp) : '–')));
   }
   rows.push(h('tr', { class: 'sum' }, h('td', null, 'Base'), h('td', null, String(sc.base))));
   const mult = (label, why, tenths) => h('tr', { class: tenths === 10 ? 'off' : '' }, h('td', null, label, h('div', { class: 'muted small' }, why)), h('td', null, XP.fmtMult(tenths)));

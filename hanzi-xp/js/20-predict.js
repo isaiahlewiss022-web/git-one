@@ -33,17 +33,15 @@ defineActivity({
         sureBtn.setAttribute('aria-pressed', String(sure));
       });
       const ex = exampleFor(w);
-      const clue = partsEl(w, { noSound: true });
+      const clue = partsEl(w, { noSound: true, rows: true });
       run.show(
         h('div', { class: 'q' }, 'New word. What do you think it means?'),
         h(
           'div',
-          { class: 'face stack' },
-          h('div', { class: 'bigword' + (w.s.length > 2 ? ' long' : '') }, h('span', { class: 'hz', lang: 'zh-CN' }, w.s), h('span', { class: 'muted small' }, posText(w))),
+          { class: 'face stack wordcard guess' },
+          h('div', { class: 'bigword' + (w.s.length > 2 ? ' long' : '') }, chopEl(w), glyphEl(w), h('span', { class: 'muted small' }, posText(w))),
           clue,
-          ex && ex.zh !== w.s ? h('div', { class: 'stack tight' }, h('div', { class: 'label' }, 'Seen in'), h('div', { class: 'hz', lang: 'zh-CN', style: 'font-size:20px' }, ex.zh)) : null,
         ),
-        h('div', { class: 'hint' }, 'A guess costs nothing. Guessing before you look is what makes the answer stick.'),
         pickOne(run, {
           options: meaningOptions(w, 3),
           answer: w.s,
@@ -51,11 +49,15 @@ defineActivity({
             run.touch();
             guessed.set(w.s, ok);
             if (ok && sure) known.add(w.s);
-            audio.sfx(ok ? 'good' : 'tick');
+            if (ok) run.hit();
+            else audio.sfx('tick');
             run.later(() => reveal(i, ok), 500);
           },
         }),
         h('div', { class: 'chips' }, sureBtn),
+        // The word in use, and why to guess: under the answers, so the answers are in reach at once.
+        ex && ex.zh !== w.s ? h('div', { class: 'seenin' }, h('span', { class: 'label' }, 'Seen in'), h('span', { class: 'hz', lang: 'zh-CN' }, ex.zh)) : null,
+        h('div', { class: 'hint' }, 'A guess costs nothing. Guessing before you look is what makes the answer stick.'),
       );
     };
     const reveal = (i, ok) => {
@@ -81,7 +83,7 @@ defineActivity({
               run.hit();
               run.advance();
             } else {
-              audio.sfx('bad');
+              run.flub();
               if (!again.has(w.s)) {
                 again.add(w.s);
                 rest.push(w);

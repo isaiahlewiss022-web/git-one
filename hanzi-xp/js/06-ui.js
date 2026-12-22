@@ -26,6 +26,15 @@ function go(name, params) {
   screenName = name;
   screenParams = params || null;
   render();
+  enterScreen();
+}
+// A new screen arrives with a short motion instead of snapping into place.
+function enterScreen() {
+  for (const el of [topEl, screenEl, bottomEl]) {
+    el.classList.remove('enter');
+    void el.offsetWidth;
+    el.classList.add('enter');
+  }
 }
 function render() {
   if (typeof RUN !== 'undefined' && RUN) return; // a round is on screen
@@ -58,6 +67,7 @@ function applyTheme() {
   try {
     if (window.AndroidApp) window.AndroidApp.setBars(bg, dark);
   } catch (e) {}
+  if (typeof World !== 'undefined') World.paint(); // the valley is painted in the theme's colours
 }
 const THEME_NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
 const THEME_ICON = { auto: 'auto', light: 'sun', dark: 'moon' };

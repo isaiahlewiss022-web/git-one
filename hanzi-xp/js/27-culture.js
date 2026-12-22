@@ -73,7 +73,7 @@ defineActivity({
               run.advance();
               return run.feedback({ ok: true, next: onRight });
             }
-            audio.sfx('bad');
+            run.flub();
             run.touch();
             if (canReopen) return run.feedback({ ok: false, title: 'Not quite', detail: 'Have another look at the card.', label: 'Reopen the card', next: () => reading(true, () => ask(q, label, onRight, false)) });
             run.advance();

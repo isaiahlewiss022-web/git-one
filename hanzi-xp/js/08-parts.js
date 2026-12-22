@@ -537,6 +537,7 @@ function matchBoard(run, words, o) {
       run.touch();
       audio.sfx('clack');
       audio.haptic('tick');
+      if (run.cheer) run.cheer(b.el);
       setKids(strip, h('span', { class: 'hz', lang: 'zh-CN' }, a.w.s), h('span', { class: 'grow' }, pyEl(a.w.y), ' · ', gloss(a.w)), speakBtn(a.w.s));
       if (kinds.indexOf('sound') < 0 || o.sayOnMatch) audio.speak(a.w.s);
       if (!left) {
@@ -600,19 +601,29 @@ function partsEl(w, opts) {
   const reading = (c, info) => (w.y.length === all.length ? pyText([w.y[all.indexOf(c)]]) : info[1].split(' / ')[0]);
   return h(
     'div',
-    { class: 'parts' },
+    { class: 'parts' + (opts.rows ? ' rows' : '') },
     chars.map((c) => {
       const info = CH[c];
+      const gl = w.s.length > 1 || opts.always ? info[0].split(';')[0] : '';
       return h(
         'div',
         { class: 'part' },
         h('span', { class: 'hz', lang: 'zh-CN' }, c),
-        opts.noSound || !info[1] ? null : h('span', null, reading(c, info)),
-        w.s.length > 1 || opts.always ? h('span', null, info[0].split(';')[0]) : null,
-        info[3] ? h('span', null, info[3]) : null,
+        opts.noSound || !info[1] ? null : h('span', { class: 'pr' }, reading(c, info)),
+        // opts.rows: one slim plaque to a line, the character beside its notes (the guess card).
+        opts.rows ? h('span', { class: 'tx' }, gl ? h('b', null, gl) : null, gl && info[3] ? ' · ' : null, info[3] || null) : [gl ? h('span', null, gl) : null, info[3] ? h('span', null, info[3]) : null],
       );
     }),
   );
+}
+// A word written large, each character in its own practice square (田字格).
+function glyphEl(w) {
+  return h('span', { class: 'hz glyph', lang: 'zh-CN' }, [...w.s].map((c) => h('span', { class: 'gc' }, c)));
+}
+// The small red seal in the corner of a word's scroll: its HSK level, as a seal would carve it.
+function chopEl(w) {
+  const n = ['一', '二', '三', '四', '五', '六'][w.l - 1];
+  return n ? h('span', { class: 'chop', lang: 'zh-CN', 'aria-hidden': 'true' }, n + '级') : null;
 }
 // The full card for a word: characters, sound, meanings, what it is made of, an example, strokes.
 function wordCard(w, opts) {
@@ -638,18 +649,19 @@ function wordCard(w, opts) {
     : null;
   return h(
     'div',
-    { class: 'face stack' },
+    { class: 'face stack wordcard' },
     h(
       'div',
       { class: 'bigword' + (w.s.length > 2 ? ' long' : '') },
-      h('span', { class: 'hz', lang: 'zh-CN' }, w.s),
+      chopEl(w),
+      glyphEl(w),
       pyEl(w.y),
       h('span', { class: 'en' }, w.m.slice(0, 3).join('; ')),
       h('span', { class: 'muted small' }, [posText(w), w.cl ? 'measure word ' + w.cl : null, w.t && w.t !== w.s ? 'traditional ' + w.t : null].filter(Boolean).join(' · ')),
       speakBtn(w.s, { label: 'Hear ' + w.s }),
     ),
     partsEl(w),
-    ex ? h('div', { class: 'stack tight' }, h('div', { class: 'label' }, 'In a sentence'), h('div', { class: 'row' }, h('div', { class: 'grow' }, sentenceEl(ex, { noInfo: true })), speakBtn(ex.zh)), h('div', { class: 'muted small' }, ex.py), h('div', null, ex.en)) : null,
+    ex ? h('div', { class: 'stack tight example' }, h('div', { class: 'label' }, 'In a sentence'), h('div', { class: 'row' }, h('div', { class: 'grow' }, sentenceEl(ex, { noInfo: true })), speakBtn(ex.zh)), h('div', { class: 'muted small' }, ex.py), h('div', null, ex.en)) : null,
     strokeBtn ? h('div', { class: 'center' }, strokeBtn) : null,
     demo,
   );
