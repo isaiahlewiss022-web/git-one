@@ -10,6 +10,9 @@
  *   wordCard(w, opts)   partsEl(w)   sentenceEl(s)                things to read
  *   ringTimer(run, seconds, {onDone})   drainBar(ms)              timers you can see
  *   readable(), pickSentences(n), exampleFor(w), sentenceDecoys(s, n)   sentence supply
+ *
+ * A part that asks for an answer names what it asks about with run.asks(id); the runner then
+ * counts the first answer given for that id (see run.hit and run.flub in 07-run.js).
  */
 'use strict';
 
@@ -17,6 +20,7 @@
 // options: [{value, label, hz}]. The right one is marked after any pick.
 function pickOne(run, o) {
   const el = h('div', { class: 'opts' + (o.two ? ' two' : '') });
+  run.asks(o.free ? null : o.answer);
   let done = false;
   o.options.forEach((op) => {
     const b = h('button', { class: 'opt', type: 'button' }, op.hz ? h('span', { class: 'hz', lang: 'zh-CN' }, op.hz) : null, op.label != null ? h('span', null, op.label) : null);
@@ -61,6 +65,7 @@ function judgeTyped(text, w) {
 function askType(run, w, o) {
   const wrap = h('div', { class: 'stack asktype' });
   wrap._answer = w.s; // read by tools/play-test.js
+  run.asks(w.s);
   const note = h('div', { class: 'note', hidden: true, role: 'status' });
   let locked = false,
     retried = false,
@@ -157,6 +162,7 @@ function askType(run, w, o) {
 // 'almost' (many stroke slips), false (needed to be shown).
 function strokeWrite(run, w, o) {
   const chars = [...w.s];
+  run.asks(w.s);
   const size = clamp(Math.round(window.innerWidth * 0.62), 180, 250);
   const prog = h('div', { class: 'writeprog', 'aria-hidden': 'true' }, chars.map(() => h('i')));
   const cell = h('div', { class: 'tzg', style: '--size:' + size + 'px' });
@@ -453,8 +459,11 @@ function englishOptions(s, n) {
 function buildSentence(run, s, o) {
   o = o || {};
   const target = tilesOf(s) || [];
+  run.asks(s.zh);
   const pool = shuffle(target.concat(o.decoys || []));
-  const tray = h('div', { class: 'stiles tray', lang: 'zh-CN', 'aria-label': 'Your sentence' });
+  // A long sentence gets its second row from the start: the rack must not drop between two taps.
+  const long = target.length > 5 || target.join('').length > 9;
+  const tray = h('div', { class: 'stiles tray' + (long ? ' two' : ''), lang: 'zh-CN', 'aria-label': 'Your sentence' });
   const rack = h('div', { class: 'stiles', lang: 'zh-CN' });
   let locked = false,
     btn = null;
@@ -573,7 +582,8 @@ function matchBoard(run, words, o) {
 }
 // Up to n studied words for one board, none of which can be mistaken for another.
 // `prefer` (a list of words) is tried first.
-function boardWords(n, prefer, avoid) {
+// keep: an optional test each word must pass (a sound board takes only words that can be heard).
+function boardWords(n, prefer, avoid, keep) {
   const out = [];
   const skip = new Set((avoid || []).map((w) => w.s));
   const now = Date.now();
@@ -581,6 +591,7 @@ function boardWords(n, prefer, avoid) {
   for (const w of (prefer || []).concat(rest)) {
     if (out.length >= n) break;
     if (!w || skip.has(w.s) || out.includes(w) || isGrammarWord(w)) continue;
+    if (keep && !keep(w)) continue;
     if (out.some((x) => clash(x, w))) continue;
     out.push(w);
   }

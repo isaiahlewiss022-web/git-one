@@ -59,7 +59,7 @@ defineActivity({
         then();
       });
     };
-    const ask = (q, label, onRight, canReopen) => {
+    const ask = (q, label, onRight, canReopen, retry) => {
       run.show(
         h('div', { class: 'label' }, label),
         h('div', { class: 'q' }, q.q),
@@ -69,13 +69,13 @@ defineActivity({
           onDone: (ok) => {
             if (ok) {
               run.hit();
-              right++;
+              if (!retry) right++;
               run.advance();
               return run.feedback({ ok: true, next: onRight });
             }
             run.flub();
             run.touch();
-            if (canReopen) return run.feedback({ ok: false, title: 'Not quite', detail: 'Have another look at the card.', label: 'Reopen the card', next: () => reading(true, () => ask(q, label, onRight, false)) });
+            if (canReopen) return run.feedback({ ok: false, title: 'Not quite', detail: 'Have another look at the card.', label: 'Reopen the card', next: () => reading(true, () => ask(q, label, onRight, false, true)) });
             run.advance();
             run.feedback({ ok: false, title: 'The answer', detail: q.a[0], next: onRight });
           },

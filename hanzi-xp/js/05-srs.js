@@ -21,7 +21,6 @@
 const RUNGS = ['New', 'Meaning', 'Listening', 'Recall', 'Write', 'Known'];
 const RUNG_HELP = ['Not started yet', 'See it, pick the meaning', 'Hear it, pick the word', 'Type it from the English', 'Write it stroke by stroke', 'Long intervals, typed or written'];
 const NEW_PER_ROUND = 5;
-const NEW_PER_DAY_MAX = 15; // one paid round plus two practice rounds
 const REVIEW_FLOOR = 5; // reviews needed before a cleared pile counts
 const REVIEW_CAP = 30; // reviews after which a long backlog counts as cleared for today
 
@@ -145,12 +144,47 @@ function newWords(n) {
   }
   return out;
 }
-// How many new words a Guess First round deals right now: fewer under a review backlog,
-// none once the day's ceiling is reached.
+// How many words will be waiting in Reviews when the next game day starts: what is due now, what
+// comes due before then, and every word learned today (its second review falls there). This is
+// what a long day costs tomorrow.
+const BACKLOG = 50;
+function dueTomorrow(now) {
+  now = now || Date.now();
+  const end = XP.dayEnd(now);
+  let n = 0;
+  for (const s of Object.keys(state.items)) if (state.items[s].d <= end && BY.has(s)) n++;
+  return n;
+}
+// "Tomorrow: about 130 reviews waiting.", or null when it is too few to mention. Past BACKLOG it
+// also says what that does to new words, unless `plain`.
+function tomorrowLine(plain) {
+  const n = dueTomorrow();
+  if (n < 20) return null;
+  return 'Tomorrow: about ' + (n >= 100 ? Math.round(n / 10) * 10 : n) + ' reviews waiting' + (n > BACKLOG && !plain ? ', so new words now come two at a time.' : '.');
+}
+// How many new words a Guess First round deals right now: fewer once more than BACKLOG reviews
+// are waiting for tomorrow, none while the player is resting (see 00-pace.js). There is no fixed
+// ceiling for a day: the player may keep going for as long as it goes well.
 function newRoundSize() {
-  const left = NEW_PER_DAY_MAX - (dayOf().n || 0);
-  const size = dueWords().length > 50 ? 2 : NEW_PER_ROUND;
-  return Math.max(0, Math.min(size, left, newWords(size).length));
+  if (Day.resting()) return 0;
+  const size = dueTomorrow() > BACKLOG ? 2 : NEW_PER_ROUND;
+  return Math.min(size, newWords(size).length);
+}
+// When the rest the player is in ends (see PACE.reopenAt), as words: "tomorrow at 04:00", or
+// "at 09:00" when that is later the same calendar day (the player is up after midnight).
+function reopenText(now) {
+  now = now || Date.now();
+  const r = Day.resting(now);
+  const d = new Date(r && r.until ? r.until : XP.dayEnd(now));
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return d.getDate() === new Date(now).getDate() ? 'at ' + hm : 'tomorrow at ' + hm;
+}
+// The rungs of the ladder with the word's own place on it, for word cards.
+// Returns [{n, name, help, state: 'done' | 'here' | 'ahead'}].
+function rungSteps(w) {
+  const it = state.items[w.s];
+  const s = it ? it.s : 0;
+  return [1, 2, 3, 4, 5].map((n) => ({ n, name: RUNGS[n], help: RUNG_HELP[n], state: n < s ? 'done' : n === s ? 'here' : 'ahead' }));
 }
 // Which kind of card a word gets in Reviews, from its rung.
 function cardKind(w) {

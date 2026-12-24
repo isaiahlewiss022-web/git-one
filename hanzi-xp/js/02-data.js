@@ -206,7 +206,13 @@ const SENT_BY = new Map(); // word -> [sentence]
 (function loadSentences() {
   // Hand-written sentences for the first days come first (js/c-sentences.js), then the bundled table.
   const rows = (window.HX_SENT_EXTRA || []).map((r) => [r[0], r[1], r[2], r[3] || 1, r[4], 'x']).concat(window.CF_SENTENCES || []);
+  // A row of the bundled table that was left without its English.
+  const EN_FIX = { '我们应该看自己的优点，也要改变缺点。': 'We should see our own strengths, and also change our weaknesses.' };
   for (const r of rows) {
+    if (r && /^PLACEHOLDER/.test(r[2] || '')) {
+      if (!EN_FIX[r[0]]) continue; // never show a placeholder as a translation
+      r[2] = EN_FIX[r[0]];
+    }
     if (!r || !r[0] || SENT_BLOCK.test(r[2] || '') || SENT_KEY.has(r[0])) continue;
     const s = { i: SENT.length, zh: r[0], py: r[1] || '', en: r[2] || '', l: r[3] || 1, words: r[4] || [], hand: r[5] !== 't', starter: r[5] === 'x' };
     SENT.push(s);

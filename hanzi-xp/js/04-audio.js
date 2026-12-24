@@ -34,7 +34,16 @@ const audio = {
   },
   init() {
     window.onAndroidSpeech = (id, what) => this._event(id, what);
-    window.onAndroidVoice = () => this._changed();
+    // The app reports its speech engine every time it restarts it (each return to the app);
+    // only a real change is news, or the table would be redrawn on every return.
+    const avail = () => this.available + '|' + this.ttsAvailable;
+    let last = avail();
+    window.onAndroidVoice = () => {
+      const now = avail();
+      if (now === last) return;
+      last = now;
+      this._changed();
+    };
     if (this.native || !('speechSynthesis' in window)) return;
     const load = () => {
       try {
@@ -213,6 +222,12 @@ const audio = {
       c.timer = setTimeout(() => this._event(id, 'error'), 0);
       return false;
     }
+    if (document.hidden) {
+      // The app is in the background: nothing is spoken out of a closed game.
+      this.cur = c;
+      c.timer = setTimeout(() => this._event(id, 'stop'), 0);
+      return false;
+    }
     this.cur = c;
     // If the engine never reports back, end the utterance ourselves, generously late.
     c.timer = setTimeout(() => this._event(id, 'timeout'), speechMs(text, rate) * 2 + 2500);
@@ -268,7 +283,7 @@ const audio = {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     this.ctx = this.ctx || new AC();
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   },
   _tone(c, t, f, dur, type, vol, slideTo) {

@@ -1,7 +1,10 @@
 /*
  * Hanzi XP - 10-home.js
- * The table: today's score with its tally always on show, the ten activities in their two tiers,
- * the Dare, and one Next button that says what to do now, how long it takes and what it pays.
+ * The table: today's score with its tally always on show, the road to HSK 6 as a strip, the ten
+ * activities in their two tiers, the Dare, and one button at the foot. While something can still
+ * pay today that button is Next (what to do now, how long it takes, what it pays); after that it
+ * is Keep going (14-onward.js), and when the player has been sent to rest it says when the path
+ * opens again.
  */
 'use strict';
 
@@ -15,6 +18,9 @@ const DARE_MIN_WORDS = 10;
 function actReady(key, dare) {
   const def = ACTIVITY[key];
   if (!def) return { ok: false, line: 'Not available' };
+  // camped for the night: practice rounds are closed (07-run.js)
+  const lock = campLock(key, dare);
+  if (lock) return { ok: false, line: lock, camp: true };
   try {
     return def.ready({ dare: !!dare });
   } catch (e) {
@@ -29,7 +35,16 @@ function dareToday() {
   if (d.dare) return d.dare;
   if (studiedCount() < DARE_MIN_WORDS) return null;
   const eligible = DARE_KEYS.filter((k) => ACTIVITY[k] && ACTIVITY[k].dare && actReady(k, true).ok);
-  const key = XP.darePick(state.days, todayKey(), eligible);
+  // The first pick of the day stands while it can still be played: what the player does during
+  // the day (a mistake made, an activity finished) must not swap the Dare they were offered.
+  let key = d.dareKey;
+  if (!key || !eligible.includes(key)) {
+    key = XP.darePick(state.days, todayKey(), eligible);
+    if (key && key !== d.dareKey) {
+      dayRec().dareKey = key;
+      save();
+    }
+  }
   return key ? { key, state: 'open' } : null;
 }
 function nextUp() {
@@ -69,21 +84,38 @@ SCREENS.home = function (p) {
   // Before the first activity of the day, show the streak bonus that activity will get.
   const sShown = sc.keys.length ? sc.s : XP.streakTenths(streak + 1);
   const nx = nextUp();
+  const resting = Day.resting();
+  screenName = 'home';
   // The valley behind everything. Before a celebration the lantern of the activity just finished
   // is still dark; it lights as the score counts up.
   World.mode('home');
   World.paint({ just: cel ? cel.key : null });
 
   // ---- top bar ----
+  const hello = greeting(new Date().getHours());
   setKids(
     topEl,
     h(
       'div',
       { class: 'homebar' },
-      h('div', { class: 'date' }, h('b', null, fmtDay(key)), h('span', null, streak ? plural(streak, 'day') + ' in a row' : 'Day one starts now')),
+      // the hour's greeting: tap it to hear it and see how it is said
+      h(
+        'button',
+        {
+          class: 'date',
+          type: 'button',
+          'aria-label': hello.en + ': ' + hello.zh + ', ' + hello.py + '. ' + fmtDay(key) + ', ' + (streak ? plural(streak, 'day') + ' in a row' : 'day one') + '. Tap to hear the greeting.',
+          onclick: () => {
+            if (audio.can(hello.zh)) audio.speak(hello.zh);
+            toast(hello.zh + '  ' + hello.py + '  ·  ' + hello.en);
+          },
+        },
+        h('b', { class: 'kai', lang: 'zh-CN' }, hello.zh, h('small', { lang: 'zh-Latn' }, hello.py)),
+        h('span', null, fmtDay(key) + ' · ' + (streak ? 'streak ' + streak : 'day one')),
+      ),
       h('button', { class: 'pill', type: 'button', onclick: () => go('words') }, 'Words'),
-      themeButton(),
-      h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Settings', html: ICON.gear, onclick: () => openSettings() }),
+      h('button', { class: 'pill', type: 'button', onclick: () => go('map') }, 'Map'),
+      h('button', { class: 'iconbtn gear', type: 'button', 'aria-label': 'Settings', title: 'Settings', html: ICON.gear, onclick: () => openSettings() }),
     ),
   );
 
@@ -116,6 +148,21 @@ SCREENS.home = function (p) {
   else if (loadFailed) kids.push(h('div', { class: 'notice' }, 'Your saved progress could not be read just now, so nothing is being saved over it. Close the game and open it again. If this stays, restore a backup in Settings.'));
   else if (!storageOK) kids.push(h('div', { class: 'notice' }, 'This browser is not saving your progress. Copy a backup from Settings before you close it.'));
 
+  // ---- the road to HSK 6, as a strip: where the traveller stands and how far the next gate is ----
+  const strip = journeyStrip({ from: Journey.homeSeen, button: true });
+  Journey.homeSeen = Journey.snap();
+  const beyond = beyondLine();
+  const cost = beyond ? tomorrowLine(!!resting) : null;
+  kids.push(
+    h(
+      'section',
+      { class: 'tierbox road' + (resting ? ' resting' : '') },
+      strip,
+      beyond ? h('div', { class: 'beyond' }, h('span', { class: 'label' }, 'Beyond today'), h('span', null, beyond), cost ? h('span', { class: 'cost' }, cost) : null) : null,
+      resting ? h('button', { class: 'beyond camped', type: 'button', onclick: () => go('rest') }, h('span', { class: 'label' }, 'Camp for the night'), h('span', null, 'The path opens again ' + reopenText() + '. ›')) : null,
+    ),
+  );
+
   // ---- the ten activities ----
   for (const tier of [1, 2]) {
     const box = h('section', { class: 'tierbox' }, h('div', { class: 'tier' }, h('span', { class: 'label' }, TIER_NAME[tier]), h('span', { class: 'label' }, 'points')));
@@ -125,11 +172,11 @@ SCREENS.home = function (p) {
       const done = Day.entry(a.key);
       const r = actReady(a.key);
       let status;
-      if (done) status = done.via === 'log' ? 'Logged' + (done.note ? ': ' + done.note : '') : done.via === 'dare' ? 'Done as the Dare' : 'Done today';
+      if (done) status = (done.via === 'log' ? 'Logged' + (done.note ? ': ' + done.note : '') : done.via === 'dare' ? 'Done as the Dare' : 'Done today') + (r.camp ? ' · closed for the night' : '');
       else status = r.line;
       const row = h(
         'button',
-        { class: 'act tier' + tier + (done ? ' done' : !r.ok && !(def && def.open) ? ' locked' : '') + (cel && cel.key === a.key ? ' landing' : '') + (nx && nx.key === a.key ? ' nextup' : ''), type: 'button', onclick: () => openActivity(a.key) },
+        { class: 'act tier' + tier + (done ? ' done' + (r.camp ? ' camped' : '') : !r.ok && !(def && def.open) ? ' locked' : '') + (cel && cel.key === a.key ? ' landing' : '') + (nx && nx.key === a.key ? ' nextup' : ''), type: 'button', onclick: () => openActivity(a.key) },
         h('span', { class: 'tile tag', lang: 'zh-CN', 'aria-hidden': 'true' }, a.tag),
         h('span', { class: 'text' }, h('span', { class: 'name' }, a.name), h('span', { class: 'status' }, status)),
         h('span', { class: 'pts' }, String(a.xp)),
@@ -236,9 +283,34 @@ SCREENS.home = function (p) {
       ),
     );
   } else {
+    // Nothing more can pay today. The day is not over for that: Keep going plays on for no XP,
+    // until it stops going well (00-pace.js) and the player is sent to camp.
     const left = XP.ACTS.filter((a) => !Day.isDone(a.key));
-    const msg = !left.length ? 'All ten done. The table is clear until tomorrow.' : left.every((a) => a.key === 'talk') ? 'Everything here is done. Real Talk is the one left: go and speak with someone.' : 'Nothing more can be played right now. Check the rows above for what opens next.';
-    setKids(bottomEl, h('div', { class: 'next rest' }, h('span', { class: 'sub' }, msg)));
+    const kg = keepGoingNext();
+    const note = !left.length ? 'All ten done today.' : left.every((a) => a.key === 'talk') ? 'Real Talk is the one left: go and speak with someone.' : '';
+    if (resting) {
+      setKids(
+        bottomEl,
+        h('button', { class: 'next rest camped', type: 'button', onclick: () => go('rest') }, h('span', { class: 'what' }, 'Camp for the night'), h('span', { class: 'sub' }, 'The path opens again ' + reopenText() + '. Reviews that come due stay open.')),
+      );
+    } else if (kg) {
+      const a = XP.ACT[kg.key];
+      setKids(
+        bottomEl,
+        note ? h('p', { class: 'nextnote' }, note) : null,
+        h(
+          'button',
+          { class: 'next onward', type: 'button', onclick: () => startKeepGoing() },
+          h('span', { class: 'what' }, 'Keep going'),
+          h('span', { class: 'sub' }, a.name + ' · ' + kg.ready.line),
+          h('span', { class: 'sub fine' }, h('span', { class: 'long' }, 'Practice: no XP, but it moves you up the mountain'), h('span', { class: 'short' }, 'Practice · no XP')),
+          h('span', { class: 'gain', 'aria-hidden': 'true', html: '<svg viewBox="0 0 40 34"><path d="M2,32 L15,9 L21,18 L27,4 L38,32 Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M6,32 C14,30 14,24 20,24 C26,24 24,18 28,15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="0.5 4.5"/></svg>' }),
+        ),
+      );
+    } else {
+      const msg = !left.length ? 'All ten done. The table is clear until tomorrow.' : note ? 'Everything here is done. ' + note : 'Nothing more can be played right now. Check the rows above for what opens next.';
+      setKids(bottomEl, h('div', { class: 'next rest' }, h('span', { class: 'sub' }, msg)));
+    }
   }
 
   // ---- the count after a round ----

@@ -103,6 +103,7 @@ defineActivity({
       run.button('Check', () => {
         if (/[A-Za-z]/.test(input.value)) return toast('Pick the characters on your keyboard first.');
         const t = hanOnly(input.value);
+        if (!t) return toast('Enter the characters first.');
         const hits = studiedWords().filter((w) => t.includes(w.s)).length;
         if (t.length < 4 || hits < 2) {
           if (!run.miss(null)) return;
@@ -115,8 +116,6 @@ defineActivity({
     };
     const talk = () => {
       run.touch();
-      audio.keepAwake(true);
-      run.onLeave(() => audio.keepAwake(false));
       const head = h('div', { class: 'q center' }, 'Keep talking. Tap each word as you use it.');
       const ring = () =>
         ringTimer(run, secs, {
@@ -129,6 +128,9 @@ defineActivity({
           },
         });
       run.show(() => [h('div', { class: 'face center' }, h('b', null, p.prompt)), ring(), run.dare ? h('div', { class: 'q center' }, 'Keep talking until the ring is empty.') : head, tiles, run.dare ? null : count]);
+      // after run.show: the cleanup belongs to the timer card, not to the card before it
+      audio.keepAwake(true);
+      run.onLeave(() => audio.keepAwake(false));
       if (!run.dare) {
         cont = run.button('See model sentences', models, { disabled: true });
         sync();

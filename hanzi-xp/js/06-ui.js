@@ -42,7 +42,11 @@ function render() {
   const fn = SCREENS[screenName] || SCREENS.home;
   const p = screenParams;
   screenParams = null; // one-shot parameters (a celebration plays once)
+  screenEl.classList.remove('mapscreen');
+  document.body.classList.remove('mapopen');
   fn(p || {});
+  if (typeof afterRender === 'function') afterRender(); // 99-main.js: the table keeps itself true
+  if (typeof World !== 'undefined') World.bars();
 }
 
 // ---- theme ----
@@ -61,34 +65,13 @@ function isDark() {
 function applyTheme() {
   const dark = isDark();
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  const bg = cssVar('--table');
-  const meta = $('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', bg);
-  try {
-    if (window.AndroidApp) window.AndroidApp.setBars(bg, dark);
-  } catch (e) {}
-  if (typeof World !== 'undefined') World.paint(); // the valley is painted in the theme's colours
+  // the valley is painted in the theme's colours, and the phone's bars follow it (World.bars)
+  if (typeof World !== 'undefined') {
+    World.paint();
+    World.bars();
+  }
 }
-const THEME_NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
-const THEME_ICON = { auto: 'auto', light: 'sun', dark: 'moon' };
 const THEME_NAME = { auto: 'Auto', light: 'Light', dark: 'Dark' };
-function themeButton() {
-  const b = h('button', { class: 'iconbtn', type: 'button' });
-  const paint = () => {
-    const t = state.settings.theme;
-    b.innerHTML = ICON[THEME_ICON[t]];
-    b.setAttribute('aria-label', 'Theme: ' + THEME_NAME[t] + '. Tap to change.');
-    b.title = 'Theme: ' + THEME_NAME[t];
-  };
-  b.addEventListener('click', () => {
-    setSetting('theme', THEME_NEXT[state.settings.theme]);
-    applyTheme();
-    paint();
-    toast('Theme: ' + THEME_NAME[state.settings.theme]);
-  });
-  paint();
-  return b;
-}
 
 // ---- toast ----
 let toastT;
@@ -96,17 +79,25 @@ let toastT;
 function toast(msg, opts) {
   opts = opts || {};
   clearTimeout(toastT);
-  toastEl.className = 'show' + (opts.action ? ' act' : '');
+  toastEl.className = 'show' + (opts.action ? ' hasaction' : ''); // not 'act': that is a home row
   setKids(toastEl, msg, opts.action ? h('button', { type: 'button', onclick: () => { toastEl.className = ''; opts.onAction(); } }, opts.action) : null);
-  toastT = setTimeout(() => (toastEl.className = ''), opts.ms || (opts.action ? 8000 : 2400));
+  toastT = setTimeout(() => (toastEl.className = ''), opts.ms || (opts.action ? 6000 : 2400));
 }
 
 // ---- sheets ----
-// openSheet('Title', contentElement, {onClose}) slides a panel up over the page. One at a time is
-// visible; opening another stacks it. closeSheet() closes the top one.
+// openSheet('Title', contentElement, {onClose}) slides a panel up over the page like a sheet of
+// paper. One at a time is visible; opening another stacks it. closeSheet() closes the top one:
+// the last sheet slides back down before it is taken away (it is out of the stack, and deaf to
+// touches, from the moment it starts to go).
 const sheetStack = [];
+let sheetOpenedAt = 0; // a double tap on what opened a sheet must not close it again
+function dropClosing() {
+  for (const el of [...sheetsEl.querySelectorAll('.sheet.closing')]) el.remove();
+  sheetsEl.classList.remove('closing');
+}
 function openSheet(title, content, opts) {
   opts = opts || {};
+  dropClosing();
   const sheet = h(
     'div',
     { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
@@ -114,6 +105,7 @@ function openSheet(title, content, opts) {
     content,
   );
   sheetStack.push({ sheet, onClose: opts.onClose });
+  sheetOpenedAt = performance.now();
   sheetsEl.prepend(sheet);
   sheet.scrollTop = 0;
   return sheet;
@@ -122,16 +114,44 @@ function closeSheet() {
   const top = sheetStack.pop();
   if (!top) return false;
   audio.stop();
-  top.sheet.remove();
+  if (sheetStack.length || reducedMotion()) top.sheet.remove();
+  else {
+    top.sheet.classList.add('closing');
+    sheetsEl.classList.add('closing');
+    setTimeout(() => {
+      if (!top.sheet.isConnected) return;
+      top.sheet.remove();
+      if (!sheetStack.length) sheetsEl.classList.remove('closing');
+    }, 220);
+  }
   if (top.onClose) top.onClose();
+  // the day may have turned, or words come due, while the sheet lay over the table
+  if (!sheetStack.length && typeof freshenHome === 'function') freshenHome();
   return true;
 }
 function closeAllSheets() {
   while (closeSheet());
 }
 sheetsEl.addEventListener('click', (e) => {
-  if (e.target === sheetsEl) closeSheet();
+  if (e.target === sheetsEl && performance.now() - sheetOpenedAt > 350) closeSheet();
 });
+
+// ---- the sticky bar: a second tap must not press what replaced the button ----
+// A double tap on Check would also press the Continue that appears in its place. For a moment
+// after the bar's contents change, taps on it do nothing.
+let barSwappedAt = 0;
+new MutationObserver(() => (barSwappedAt = performance.now())).observe(bottomEl, { childList: true });
+bottomEl.addEventListener(
+  'click',
+  (e) => {
+    // e.detail is 0 for a click made by the keyboard or by code (Enter in a round)
+    if (e.detail > 0 && performance.now() - barSwappedAt < 350) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  },
+  true,
+);
 
 // ---- small controls ----
 // A round speaker button that says `text` (a string, or a function returning one).

@@ -3,14 +3,16 @@
  * Everything the game remembers, in one object, saved to the device.
  *
  *   state.settings   theme ('auto' | 'light' | 'dark'), rate ('slow' | 'normal'), sfx, tiles,
- *                    voice ('recorded' | 'phone')
+ *                    voice ('recorded' | 'phone'), ambience (the valley's own sounds)
  *   state.items      one record per studied word (see 05-srs.js)
  *   state.days       the day-by-day record that all XP is computed from (see 00-xp.js):
  *                    days['2026-12-21'] = {
  *                      done: { review: {t, via: 'play' | 'dare' | 'log', note?}, ... },
  *                      u:    {t, via: 'dare' | 'talk'}        did something uncomfortable
  *                      dare: {key, state: 'open' | 'won' | 'lost'}
- *                      r: reviews graded, n: new words learned }
+ *                      r: reviews graded, n: new words learned
+ *                      kg:   the tally of extra rounds (see 00-pace.js)
+ *                      rest: {t, why, until}   the player was stopped; the path reopens at `until` }
  *   state.book       the mistakes book (05-srs.js)
  *   state.queue      words that jump the new-word order
  *   state.culture    {i: next card index, last: id of the last finished card}
@@ -21,7 +23,7 @@
 'use strict';
 
 const LS_KEY = 'hanzixp.v1';
-const DEFAULT_SETTINGS = { theme: 'auto', rate: 'normal', sfx: true, tiles: false };
+const DEFAULT_SETTINGS = { theme: 'auto', rate: 'normal', sfx: true, tiles: false, ambience: true };
 function freshState() {
   return {
     v: 1,
@@ -70,8 +72,13 @@ function cleanDay(d) {
   if (d.u && typeof d.u === 'object') out.u = { t: Number.isFinite(+d.u.t) ? +d.u.t : 0, via: d.u.via === 'talk' ? 'talk' : 'dare' };
   if (d.dare && typeof d.dare === 'object' && XP.ACT[d.dare.key])
     out.dare = { key: d.dare.key, state: ['open', 'won', 'lost'].includes(d.dare.state) ? d.dare.state : 'open' };
+  if (typeof d.dareKey === 'string' && XP.ACT[d.dareKey]) out.dareKey = d.dareKey; // the Dare offered that day
   if (d.r > 0) out.r = Math.round(+d.r);
   if (d.n > 0) out.n = Math.round(+d.n);
+  const kg = PACE.cleanKg(d.kg);
+  if (kg) out.kg = kg;
+  const rest = PACE.cleanRest(d.rest);
+  if (rest) out.rest = rest;
   return out;
 }
 function cleanState(raw) {
@@ -85,6 +92,7 @@ function cleanState(raw) {
     if (['slow', 'normal'].includes(s.rate)) st.settings.rate = s.rate;
     st.settings.sfx = s.sfx !== false;
     st.settings.tiles = s.tiles === true;
+    st.settings.ambience = s.ambience !== false;
     if (['recorded', 'phone'].includes(s.voice)) st.settings.voice = s.voice;
   }
   if (raw.items && typeof raw.items === 'object')
@@ -228,6 +236,26 @@ const Day = {
   streak() {
     return XP.streakNow(state.days, todayKey());
   },
+  // The rest the player is in ({t, why, until}), or null. It ends at `until`: the start of the
+  // next game day, or later when the rest began in the small hours (PACE.reopenAt), so a rest
+  // filed under yesterday can still hold this morning.
+  resting(now) {
+    now = now || Date.now();
+    const r = dayOf().rest;
+    if (r && (!r.until || now < r.until)) return r;
+    const y = dayOf(XP.shiftKey(todayKey(), -1)).rest;
+    return y && y.until && now < y.until ? y : null;
+  },
+  // Send the player to camp. Returns the rest.
+  rest(why) {
+    const d = dayRec();
+    if (!d.rest) d.rest = { t: Date.now(), why, until: PACE.reopenAt(Date.now()) };
+    return d.rest;
+  },
+  // Today's tally of extra rounds (see 00-pace.js); never creates one.
+  extra() {
+    return dayOf().kg || { a: '', n: 0, w: 0, q: 0 };
+  },
   lifetime() {
     return XP.lifetime(state.days);
   },
@@ -286,9 +314,10 @@ function importText(txt, apply) {
   return { ok: false, why: 'This text is not a Hanzi XP or Hanzi Flow backup.' };
 }
 function resetAll() {
-  const keep = { theme: state.settings.theme };
+  const keep = { theme: state.settings.theme, ambience: state.settings.ambience };
   state = freshState();
   loadFailed = false;
   state.settings.theme = keep.theme;
+  state.settings.ambience = keep.ambience;
   flushLocal();
 }

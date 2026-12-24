@@ -329,6 +329,30 @@ public class MainActivity extends Activity {
             });
         }
 
+        /**
+         * The same with a colour for each bar: the status bar continues the sky at the top of the
+         * page, the navigation bar the bar at its foot.
+         */
+        @JavascriptInterface
+        public void setBars(final String top, final String bottom, final boolean dark) {
+            main.post(() -> {
+                final int t, b;
+                try {
+                    t = Color.parseColor(top);
+                    b = Color.parseColor(bottom);
+                } catch (Exception e) {
+                    return;
+                }
+                if (web != null) web.setBackgroundColor(t);
+                getWindow().setStatusBarColor(t);
+                getWindow().setNavigationBarColor(b);
+                View decor = getWindow().getDecorView();
+                int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                int flags = decor.getSystemUiVisibility();
+                decor.setSystemUiVisibility(dark ? (flags & ~light) : (flags | light));
+            });
+        }
+
         /** A short touch vibration: "tap", "tick", "good", "bad" or "heavy". Follows the phone's own setting. */
         @JavascriptInterface
         public void haptic(final String kind) {

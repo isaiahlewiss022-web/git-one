@@ -1,7 +1,8 @@
 /*
  * Hanzi XP - 11-sheets.js
  * The three sheets that slide up over the table: the ledger (how today's number is made),
- * logging something done away from the app, and settings.
+ * logging something done away from the app, and settings (lighting first, then sound, voice,
+ * backup).
  */
 'use strict';
 
@@ -29,7 +30,7 @@ function openLedger() {
     'div',
     { class: 'stack loose' },
     h('table', { class: 'ledger' }, h('tbody', null, rows, mult('Streak', streakWhy, sShown), mult('Uncomfortable', dareWhy, sc.u), mult('Passive only', passiveWhy, sc.p), h('tr', { class: 'sum' }, h('td', null, 'Today'), h('td', null, sc.total + ' XP')))),
-    h('p', { class: 'muted small' }, 'Each activity pays once a day. Extra rounds are practice. The day turns over at 4 in the morning. The most a day can be worth is ' + XP.BASE_MAX + ' base, or ' + Math.floor((XP.BASE_MAX * 15 * 15 + 50) / 100) + ' with both bonuses at their ceiling.'),
+    h('p', { class: 'muted small' }, 'Each activity pays once a day. Extra rounds (Keep going) are practice: no XP, but they teach words and move you along the road. The day turns over at 4 in the morning. The most a day can be worth is ' + XP.BASE_MAX + ' base, or ' + Math.floor((XP.BASE_MAX * 15 * 15 + 50) / 100) + ' with both bonuses at their ceiling.'),
     past.length
       ? h(
           'div',
@@ -119,8 +120,45 @@ function copyOut(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, () => false);
   return Promise.resolve(false);
 }
+// A thumbnail of the valley in one lighting: the same hills by day on paper, or at night.
+function lightThumb(kind) {
+  const pic = (dark, clip) =>
+    '<g' + (clip ? ' clip-path="url(#lt' + clip + ')"' : '') + '>' +
+    '<rect width="96" height="60" fill="' + (dark ? '#101848' : '#f3e9d6') + '"/>' +
+    '<rect width="96" height="34" fill="' + (dark ? '#0a0e2c' : '#f6ecd8') + '"/>' +
+    (dark ? '<g fill="#fff"><circle cx="12" cy="8" r=".8"/><circle cx="30" cy="14" r=".6"/><circle cx="47" cy="6" r=".7"/><circle cx="60" cy="17" r=".5"/><circle cx="85" cy="9" r=".7"/><circle cx="22" cy="20" r=".5"/></g>' : '') +
+    '<circle cx="72" cy="17" r="6.5" fill="' + (dark ? '#f6f1dc' : '#d9432f') + '"/>' +
+    '<path d="M0,40 C8,40 12,24 20,24 C28,24 30,38 40,36 C50,34 52,20 62,20 C72,20 76,36 96,32 V60 H0 Z" fill="' + (dark ? '#26326c' : '#a9bcc4') + '"/>' +
+    '<path d="M0,48 C16,42 30,46 46,44 C62,42 76,48 96,43 V60 H0 Z" fill="' + (dark ? '#0d1538' : '#4d6a80') + '"/>' +
+    '<path d="M0,10 Q48,20 96,10" fill="none" stroke="' + (dark ? '#c9d3ea' : '#2b3b4d') + '" stroke-width=".6" opacity=".7"/>' +
+    [18, 38, 58, 78].map((x, i) => '<rect x="' + (x - 3) + '" y="' + (13.5 + (i === 1 || i === 2 ? 2.6 : 0.6)) + '" width="6" height="7.5" rx="2.6" fill="' + (i < 2 ? '#e3342b' : dark ? '#dcdae2' : '#fff') + '" stroke="' + (i < 2 ? '#7a1714' : '#6d7790') + '" stroke-width=".5"/>').join('') +
+    (dark ? '<circle cx="18" cy="18" r="7" fill="#ff9a3c" opacity=".28"/><circle cx="38" cy="20" r="7" fill="#ff9a3c" opacity=".28"/>' : '') +
+    '</g>';
+  const defs = '<defs><clipPath id="ltA"><path d="M0,0 H62 L34,60 H0 Z"/></clipPath><clipPath id="ltB"><path d="M62,0 H96 V60 H34 Z"/></clipPath></defs>';
+  return '<svg viewBox="0 0 96 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + (kind === 'auto' ? defs + pic(false, 'A') + pic(true, 'B') + '<path d="M62,0 L34,60" stroke="#c8962e" stroke-width="1.2"/>' : pic(kind === 'dark')) + '</svg>';
+}
 function openSettings() {
   const row = (title, sub, control) => h('div', { class: 'setrow' }, h('div', null, h('div', null, h('b', null, title)), sub ? h('div', { class: 'muted small' }, sub) : null), control);
+
+  // lighting: three pictures of the valley; choosing one relights the game behind this sheet at once
+  const lightNote = h('div', { class: 'muted small', role: 'status' });
+  const lightPick = h('div', { class: 'lightpick', role: 'group', 'aria-label': 'Lighting' });
+  const paintLight = () => {
+    const t = state.settings.theme;
+    [...lightPick.children].forEach((b) => b.setAttribute('aria-pressed', String(b._v === t)));
+    lightNote.textContent = t === 'auto' ? 'Auto follows your phone: it is ' + (isDark() ? 'dark' : 'light') + ' right now.' : t === 'dark' ? 'Lantern night: indigo sky, warm light.' : 'Ink on rice paper: the same valley by day.';
+  };
+  for (const v of ['auto', 'light', 'dark']) {
+    const b = h('button', { class: 'lightopt', type: 'button' }, h('span', { class: 'pic', html: lightThumb(v) }), h('span', { class: 'nm' }, THEME_NAME[v]));
+    b._v = v;
+    b.addEventListener('click', () => {
+      setSetting('theme', v);
+      applyTheme();
+      paintLight();
+    });
+    lightPick.append(b);
+  }
+  paintLight();
 
   // voice
   const voiceLine = h('div', { class: 'muted small' });
@@ -199,6 +237,8 @@ function openSettings() {
       holdSeal('Hold to restore', () => {
         importText(area.value, true);
         applyTheme();
+        Ambience.sync();
+        Journey.seen = Journey.homeSeen = Journey.snap();
         closeAllSheets();
         go('home');
         toast('Backup restored');
@@ -211,11 +251,12 @@ function openSettings() {
   const body = h(
     'div',
     { class: 'stack' },
-    row('Theme', 'Auto follows your phone.', chips([{ v: 'auto', label: 'Auto' }, { v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }], state.settings.theme, (v) => { setSetting('theme', v); applyTheme(); })),
+    h('div', { class: 'setrow light' }, h('div', null, h('div', null, h('b', null, 'Lighting')), lightNote), lightPick),
+    row('Ambience', 'The valley’s own sounds: wind, water, crickets at night, birds by day. Very quiet.', onOff(state.settings.ambience, (v) => { setSetting('ambience', v); Ambience.sync(); })),
     row('Speech speed', null, chips([{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }], state.settings.rate, (v) => setSetting('rate', v))),
     h('div', { class: 'setrow' }, h('div', null, h('div', null, h('b', null, 'Voice')), voiceLine), h('div', { class: 'row' }, test, voiceSet)),
     voicePick,
-    row('Sounds and vibration', 'Clicks and chimes. Speech is separate.', onOff(state.settings.sfx, (v) => setSetting('sfx', v))),
+    row('Sounds and vibration', 'Clicks and chimes. Speech and ambience are separate.', onOff(state.settings.sfx, (v) => setSetting('sfx', v))),
     row('Answer with tiles', 'For when you have no Chinese keyboard. Typing teaches more.', onOff(state.settings.tiles, (v) => setSetting('tiles', v))),
     h('div', { class: 'label', style: 'margin-top:10px' }, 'Backup'),
     h('p', { class: 'muted small' }, 'Your progress lives only on this device. A backup is a piece of text you can keep anywhere.'),
@@ -235,7 +276,7 @@ function openSettings() {
   const armReset = () =>
     setKids(
       resetBox,
-      h('button', { class: 'btn sm danger', type: 'button', onclick: () => setKids(resetBox, h('p', null, 'This erases every word, score and streak on this device.'), holdSeal('Hold to erase everything', () => { resetAll(); closeAllSheets(); go('home'); toast('Started over'); }, { ms: 2500 }), h('button', { class: 'link', type: 'button', onclick: armReset }, 'Keep my progress')) }, 'Erase all progress'),
+      h('button', { class: 'btn sm danger', type: 'button', onclick: () => setKids(resetBox, h('p', null, 'This erases every word, score and streak on this device.'), holdSeal('Hold to erase everything', () => { resetAll(); Journey.seen = Journey.homeSeen = Journey.snap(); closeAllSheets(); go('home'); toast('Started over'); }, { ms: 2500 }), h('button', { class: 'link', type: 'button', onclick: armReset }, 'Keep my progress')) }, 'Erase all progress'),
     );
   armReset();
   openSheet('Settings', body, { onClose: () => { audio.listeners.delete(paintVoice); audio._changed(); } });

@@ -194,7 +194,7 @@ async function start(page, key, opts) {
   return r;
 }
 
-(async () => {
+const main = async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -266,4 +266,7 @@ async function start(page, key, opts) {
   await browser.close();
   console.log(problems.length ? '\n' + problems.length + ' problem(s)' : '\nNo problems found');
   process.exit(problems.length ? 1 : 0);
-})();
+};
+// tools/keep-going-test.js plays with the same hands.
+module.exports = { bridge, step };
+if (require.main === module) main();

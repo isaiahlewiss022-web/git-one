@@ -16,6 +16,16 @@ function memoryWords() {
 function blindWritable() {
   return memoryWords().filter((w) => canWrite(w) && w.s.length <= 2);
 }
+// What a normal round holds: five words to type, two to write, one sentence to say. With only a
+// handful of words studied the writing reuses the typed words, so day one has writing too.
+function memoryPlan() {
+  const typed = shuffle(memoryWords().slice(0, 10)).slice(0, 5);
+  const wr = blindWritable();
+  const other = wr.filter((w) => !typed.includes(w));
+  const writes = shuffle((other.length >= 2 ? other : wr).slice(0, 8)).slice(0, 2);
+  const s = pickSentences(1, { minTiles: 2, maxTiles: 6 })[0] || null;
+  return { typed, writes, s };
+}
 
 defineActivity({
   key: 'memory',
@@ -32,20 +42,18 @@ defineActivity({
     const n = memoryWords().length;
     if (o.dare) return blindWritable().length >= 5 ? { ok: true, line: '5 words written blind' } : { ok: false, line: 'Needs five studied words you can write' };
     if (n < 5) return { ok: false, line: n ? 'Opens at five studied words. You have ' + n + '.' : 'Opens after your first words in Guess First' };
-    return { ok: true, line: '8 from memory · about 5 min', mins: 5 };
+    const p = memoryPlan();
+    return { ok: true, line: p.typed.length + p.writes.length + (p.s ? 1 : 0) + ' from memory · about 5 min', mins: 5 };
   },
   play(run) {
     const items = [];
     if (run.dare) {
       for (const w of shuffle(blindWritable().slice(0, 12)).slice(0, 5)) items.push({ k: 'write', w });
     } else {
-      const pool = memoryWords();
-      const typed = shuffle(pool.slice(0, 10)).slice(0, 5);
-      const writes = shuffle(blindWritable().filter((w) => !typed.includes(w)).slice(0, 8)).slice(0, 2);
-      for (const w of typed) items.push({ k: 'type', w });
-      for (const w of writes) items.push({ k: 'write', w });
-      const s = pickSentences(1, { minTiles: 2, maxTiles: 6 })[0];
-      if (s) items.push({ k: 'say', s });
+      const p = memoryPlan();
+      for (const w of p.typed) items.push({ k: 'type', w });
+      for (const w of p.writes) items.push({ k: 'write', w });
+      if (p.s) items.push({ k: 'say', s: p.s });
     }
     const queue = items.slice();
     const back = new Map();
@@ -93,6 +101,7 @@ defineActivity({
       } else {
         const s = item.s;
         useSentences([s]);
+        run.asks(s.zh);
         run.show(h('div', { class: 'q' }, 'Say this in Chinese, out loud.'), h('div', { class: 'face' }, h('div', { class: 'bigword' }, h('span', { class: 'en' }, s.en))), h('div', { class: 'hint' }, 'Say the whole sentence before you look.'));
         run.button('I said it. Show me.', () => {
           run.show(

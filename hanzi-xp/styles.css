@@ -8,7 +8,8 @@
  * right answer. Jade is "done" and "right", vermilion is seals and "wrong".
  *
  * Contents: 1 tokens, 2 base, 3 the world and the page, 4 buttons and tiles, 5 home, 6 rounds,
- *           7 answer parts, 8 sheets and toast, 9 words screen, 10 motion and rewards.
+ *           7 answer parts, 8 sheets and toast, 9 words screen, 10 motion and rewards,
+ *           11 the road (map and strip), keep going, the camp, the ladder, lighting.
  */
 
 /* ---------- 1. tokens ---------- */
@@ -151,6 +152,11 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+/* Nothing scrolls the page itself, and effects that fly past the edge (sparks) must not enlarge it. */
+html,
+body {
+  overflow: clip;
 }
 body {
   margin: 0;
@@ -499,6 +505,17 @@ body:not([data-world='home']) .w-fog {
 body:not([data-world='home']) .w-veil::before {
   opacity: 1;
 }
+/* The dark theme by day: the sky behind a card is bright (dawn peach, noon blue, dusk orange)
+   and the text on it is pale, so the veil is drawn closer than at night. */
+#world.dark.dawn,
+#world.dark.day,
+#world.dark.dusk {
+  --veil-k: 0.7;
+}
+/* the lantern string is out of sight away from the table: it does not sway there either */
+body:not([data-world='home']) .w-lan * {
+  animation-play-state: paused !important;
+}
 body[data-world='result'] .w-veil::before {
   opacity: 0.4;
 }
@@ -672,6 +689,7 @@ body[data-world='calm'] .w-veil::after {
   min-height: 44px;
   color: var(--blue);
   font-weight: 600;
+  text-shadow: var(--text-halo);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
   text-underline-offset: 4px;
@@ -933,13 +951,8 @@ body[data-world='calm'] .w-veil::after {
   border-radius: 14px;
   background: var(--glass-2);
 }
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .tally {
-    background: var(--glass);
-    -webkit-backdrop-filter: blur(12px) saturate(1.2);
-    backdrop-filter: blur(12px) saturate(1.2);
-  }
-}
+/* (No backdrop blur here: #screen's fade mask makes it the backdrop root, so a blur would see
+   nothing. The solid glass keeps the numbers off the scenery lines.) */
 .tally .f {
   min-width: 48px;
 }
@@ -997,7 +1010,7 @@ body[data-world='calm'] .w-veil::after {
 .act {
   position: relative;
   display: grid;
-  grid-template-columns: 44px 1fr auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
   width: 100%;
@@ -1060,12 +1073,14 @@ body[data-world='calm'] .w-veil::after {
 }
 .act .name {
   display: block;
+  overflow-wrap: anywhere;
   font-weight: 650;
   font-size: 17px;
   line-height: 1.2;
 }
 .act .status {
   display: block;
+  overflow-wrap: anywhere;
   font-size: 13.500px;
   color: var(--ink-2);
   line-height: 1.3;
@@ -1489,19 +1504,27 @@ button.dare:active {
 }
 .runbar .title.indare ~ .steps {
   gap: 2px;
-  min-width: calc(var(--n, 5) * 6px - 2px);
+  min-width: min(calc(var(--n, 5) * 6px - 2px), 46px);
 }
 .runbar .title.indare ~ .steps i {
-  min-width: 4px;
+  min-width: 2px;
 }
 /* progress: a string of small lanterns, one for each step, lit as you go */
+.runbar .iconbtn,
+.runbar .count {
+  flex: none;
+}
+.runbar .count:empty {
+  display: none;
+}
 .runbar .steps {
   position: relative;
   flex: 1 1 0;
   display: flex;
   justify-content: flex-end;
   gap: 3px;
-  min-width: calc(var(--n, 5) * 9px - 3px);
+  /* nine lanterns and more squeeze before they push the way out or the hearts off the bar */
+  min-width: min(calc(var(--n, 5) * 9px - 3px), 69px);
   padding-top: 5px;
 }
 .runbar .steps::before {
@@ -1517,7 +1540,7 @@ button.dare:active {
 .runbar .steps i {
   position: relative;
   flex: 1 1 0;
-  min-width: 6px;
+  min-width: 3px;
   max-width: 11px;
   height: 17px;
   border-radius: 6px;
@@ -1613,6 +1636,7 @@ button.dare:active {
 }
 .lives {
   display: inline-flex;
+  flex: none;
   gap: 2px;
   color: var(--red);
   filter: drop-shadow(0 0 5px rgba(255, 90, 70, 0.55));
@@ -1644,6 +1668,7 @@ button.dare:active {
   font-size: 13.500px;
   color: var(--ink);
   opacity: 0.82;
+  text-shadow: var(--text-halo);
   border-top: 1px dashed var(--glass-line);
   padding-top: 8px;
 }
@@ -2275,6 +2300,10 @@ button.dare:active {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
+  /* a thumb-sized target: a one-character word is not a 29px sliver beside its neighbour */
+  min-width: 36px;
+  min-height: 44px;
   padding: 0 1px;
   border: 0;
   border-radius: 4px;
@@ -2365,13 +2394,32 @@ button.dare:active {
   border-color: var(--tile-red);
   color: var(--tile-red);
 }
+/* One fixed height, whatever it says: the board under it must not move between two taps. */
 .lastmatch {
-  min-height: 56px;
+  height: 64px;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
   font-size: 15px;
+  line-height: 1.3;
+  overflow: hidden;
+}
+.lastmatch .grow,
+.lastmatch > .muted {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+}
+.lastmatch .hz {
+  flex: none;
+  white-space: nowrap;
+}
+/* a long sentence: room for its second row of tiles from the start, so the rack stays put */
+.tray.two {
+  min-height: 144px;
 }
 .lastmatch .hz {
   font-size: 25px;
@@ -2770,10 +2818,14 @@ button.dare:active {
 }
 #toast {
   position: fixed;
-  left: 50%;
+  /* centred by its margins: with left:50% it could only ever be half the screen wide */
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: max-content;
   top: max(10px, env(safe-area-inset-top));
   z-index: 30;
-  transform: translate(-50%, -12px);
+  transform: translateY(-12px);
   max-width: min(92vw, 480px);
   padding: 11px 18px;
   border: 1px solid rgba(255, 214, 140, 0.55);
@@ -2792,10 +2844,11 @@ button.dare:active {
 }
 #toast.show {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: none;
 }
-#toast.act {
+#toast.hasaction {
   pointer-events: auto;
+  padding-block: 2px;
 }
 #toast button {
   margin-left: 12px;
@@ -3451,6 +3504,1041 @@ button.dare:active {
   100% {
     filter: none;
     transform: scale(1);
+  }
+}
+/* ---------- 11. the road, keep going, the camp ---------- */
+.kai {
+  font-family: var(--font-kai);
+}
+/* the greeting in the header: the hour's words, tap to hear them */
+.homebar .date {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-shadow: inherit;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.homebar .date b {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 700 22px/1.15 var(--font-kai);
+  letter-spacing: 0.05em;
+  text-transform: none;
+  white-space: nowrap;
+}
+.homebar .date b small {
+  font: 500 11.5px/1 var(--font-ui);
+  letter-spacing: 0;
+  color: var(--ink-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.homebar .date span {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.homebar .date:active b {
+  color: var(--gold);
+}
+.homebar .pill {
+  padding: 0 11px;
+}
+.homebar .gear {
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+.homebar .gear .i {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.7;
+}
+@media (max-width: 379px) {
+  .homebar .date b small {
+    display: none;
+  }
+}
+/* a toast never lies over the bar on top: the gear and the way out stay in reach */
+#toast {
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+}
+
+/* the road to HSK 6 as a strip on the table */
+.tierbox.road {
+  padding: 0;
+  overflow: hidden;
+}
+.jstrip {
+  display: block;
+  width: 100%;
+  padding: 10px 12px 9px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  transition: background 0.2s;
+}
+button.jstrip:active {
+  background: rgba(var(--veil), 0.5);
+}
+.jstrip .js-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.jstrip .js-zh {
+  font-size: 17px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.jstrip .js-open {
+  margin-left: auto;
+  font: 600 13px/1.2 var(--font-num);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.jstrip .js-road {
+  display: block;
+  margin: 2px -12px 0;
+}
+.jstrip .js-road svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.jstrip .js-road text,
+.mapsvg text,
+.lanbig text {
+  font-family: var(--font-kai);
+}
+.jstrip .js-foot {
+  display: block;
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.jstrip .js-foot b.num {
+  font-size: 21px;
+  color: var(--gold);
+}
+.jstrip .js-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+.jstrip .js-eta {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.js-me,
+.js-walk {
+  will-change: transform;
+}
+.js-stop.just .mp-l,
+.mp-stop.just .mp-l {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mp-on 1.4s 0.9s ease-out both;
+}
+.jstrip.compact {
+  margin: 2px 4px 0;
+  width: auto;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass-2);
+  animation: fade 0.3s 0.58s ease-out both;
+}
+.beyond {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-top: 1px solid var(--glass-line);
+  background: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+}
+button.beyond {
+  min-height: 44px;
+}
+.beyond.camped {
+  background: linear-gradient(90deg, rgba(255, 170, 70, 0.16), rgba(255, 170, 70, 0) 80%);
+}
+
+/* Keep going: the same lacquer as Next, with the mountain where the points would be */
+.next .sub.fine {
+  font-size: 12px;
+  opacity: 0.88;
+}
+.next.onward .gain {
+  grid-row: 1 / span 3;
+  width: 46px;
+  line-height: 0;
+}
+.next.onward .gain svg {
+  display: block;
+  width: 100%;
+}
+.nextnote {
+  margin: 0 2px 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+button.next.rest.camped {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 56px;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.next.rest.camped .what {
+  font-size: 16.5px;
+}
+.next.rest.camped .sub {
+  font-size: 13.5px;
+  opacity: 0.9;
+}
+/* the two ways on from a result: back to the table (paper), or keep going (lacquer) */
+.endrow {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 10px;
+}
+.endrow .btn {
+  min-height: 56px;
+  padding: 7px 10px;
+}
+.endrow .btn.primary {
+  border-color: var(--tile-line);
+  background: linear-gradient(180deg, var(--tile), var(--tile-2));
+  color: var(--tile-ink);
+  font-size: 15.5px;
+  text-shadow: none;
+  box-shadow:
+    0 var(--edge) 0 var(--tile-edge),
+    0 calc(var(--edge) + 6px) 14px -6px rgba(0, 0, 0, 0.45);
+}
+.endrow .btn.primary:active:not(:disabled) {
+  filter: none;
+  box-shadow:
+    0 1px 0 var(--tile-edge),
+    0 2px 4px -2px rgba(0, 0, 0, 0.4);
+}
+.btn.onward {
+  flex-direction: column;
+  gap: 1px;
+  border-color: var(--lac-edge);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, var(--lac), var(--lac-2));
+  color: var(--on-lac);
+  text-shadow: 0 1px 0 rgba(80, 10, 6, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 214, 140, 0.5),
+    0 var(--edge) 0 var(--lac-edge),
+    0 calc(var(--edge) + 8px) 22px -6px rgba(214, 60, 40, 0.65);
+}
+.btn.onward:active:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 214, 140, 0.5),
+    0 1px 0 var(--lac-edge),
+    0 2px 8px -2px rgba(214, 60, 40, 0.6);
+}
+.btn.onward .what {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.btn.onward .sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #ffe6cc;
+}
+
+/* the camp for the night */
+.camp {
+  position: relative;
+  gap: 10px;
+  padding: 4px 4px 8px;
+  text-align: center;
+}
+.camp > * {
+  animation: fade 0.4s ease-out both;
+}
+.camp > :nth-child(2) {
+  animation-delay: 0.15s;
+}
+.camp > :nth-child(3) {
+  animation-delay: 0.25s;
+}
+.camp > :nth-child(4) {
+  animation-delay: 0.35s;
+}
+.camp > :nth-child(5) {
+  animation-delay: 0.45s;
+}
+.campscene {
+  overflow: hidden;
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  box-shadow: var(--lift);
+  aspect-ratio: 360 / 210;
+  max-height: 34vh;
+  width: 100%;
+}
+.campscene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.camp-k {
+  margin-top: 6px;
+}
+.camp-k .kai {
+  font-size: 17px;
+  letter-spacing: 0.1em;
+  margin-right: 4px;
+}
+.camp h2 {
+  font-size: 24px;
+  text-shadow: var(--text-halo);
+}
+.camp-say {
+  font-size: 16.5px;
+  text-shadow: var(--text-halo);
+}
+.camp .lines {
+  margin: 4px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass-2);
+  text-align: left;
+  font-size: 15px;
+}
+.camp .lines .muted {
+  color: var(--ink);
+}
+.camp-say .camp-when {
+  display: block;
+  margin-top: 2px;
+  font-weight: 700;
+  color: var(--gold);
+}
+/* at the warning: one more, or camp? The player may make camp of their own accord */
+.warnbox {
+  margin: 2px 4px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 170, 70, 0.14), rgba(255, 170, 70, 0.04)), var(--glass-2);
+  font-size: 15px;
+  text-align: left;
+}
+.warnbox b {
+  color: var(--gold);
+}
+.btn.campnow {
+  margin-top: 8px;
+  min-height: 48px;
+}
+/* camped: a row that has paid is closed until the path reopens */
+.act.done.camped {
+  opacity: 0.62;
+}
+.beyond .cost {
+  flex-basis: 100%;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.next .sub.fine .short {
+  display: none;
+}
+@media (max-width: 379px), (max-height: 660px) {
+  .next .sub.fine .long {
+    display: none;
+  }
+  .next .sub.fine .short {
+    display: inline;
+  }
+  .nextnote {
+    margin-bottom: 5px;
+    font-size: 12.5px;
+  }
+  .campscene {
+    max-height: 26vh;
+  }
+  .camp h2 {
+    font-size: 21px;
+  }
+}
+.c-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: c-flame 0.9s ease-in-out infinite alternate;
+}
+.c-flame.b {
+  animation-duration: 0.6s;
+  animation-delay: -0.3s;
+}
+.c-glow {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: sc-pulse 2.6s ease-in-out infinite;
+}
+.c-spark {
+  animation: c-spark 2.4s linear infinite;
+}
+.c-spark.b {
+  animation-delay: -0.9s;
+}
+.c-spark.c {
+  animation-delay: -1.7s;
+}
+
+/* the map: one tall picture inside the scrolling screen */
+#screen.mapscreen {
+  padding: 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 26px);
+}
+.mapsvg text[lang='en'] {
+  font-family: var(--font-ui);
+}
+.mapworld {
+  position: relative;
+}
+.mapsvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mapsvg [role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+.mapsvg [role='button']:focus-visible .mp-l,
+.mapsvg .mp-gate:focus-visible .mp-plq {
+  filter: drop-shadow(0 0 3px var(--gold-hi)) drop-shadow(0 0 3px var(--gold-hi));
+}
+.mp-stop:active .mp-l {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform: scale(0.9);
+}
+.mp-plq {
+  fill: var(--glass-2);
+  stroke: var(--glass-line);
+  stroke-width: 1;
+}
+.mp-gate:active .mp-plq {
+  fill: var(--table-2);
+}
+.mp-t1 {
+  fill: var(--ink);
+}
+.mp-t2,
+.mp-frac {
+  fill: var(--ink-2);
+}
+.mp-frac {
+  paint-order: stroke;
+  stroke: var(--table);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  fill: var(--ink);
+}
+.mp-t3,
+.mp-chev {
+  fill: var(--gold);
+}
+.mp-t3.got {
+  fill: var(--green);
+}
+.mp-rz {
+  fill: var(--ink);
+  opacity: 0.9;
+}
+.mp-re {
+  fill: var(--gold);
+  font-family: var(--font-num) !important;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+.mp-halo {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.mp-stop.cur .mp-halo,
+.mp-gate.got > .mp-halo {
+  animation: sc-pulse 3.2s ease-in-out infinite;
+}
+/* the valley behind the open map is covered by it: its clouds, mist and lamp hold still */
+body.mapopen #world * {
+  animation-play-state: paused !important;
+}
+/* scrolled away from the traveller, nothing on the map moves (13-map.js) */
+.mapsvg.away .mp-halo,
+.mapsvg.away .mp-ring,
+.mapsvg.away .mp-bob,
+.mapfind .mp-bob {
+  animation: none;
+}
+.mp-plate {
+  fill: var(--glass-solid);
+  stroke: var(--glass-line);
+  stroke-width: 1;
+  opacity: 0.9;
+}
+.mp-ring {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mp-ring 2.4s ease-out infinite;
+}
+.mp-me {
+  will-change: transform;
+  pointer-events: none;
+}
+.mp-bob {
+  animation: mp-bob 2.8s ease-in-out infinite alternate;
+}
+.mp-me.walking .mp-bob {
+  animation: mp-step 0.36s ease-in-out infinite alternate;
+}
+/* the numbers on top of the map */
+.mapsum {
+  margin-top: 8px;
+  padding: 9px 12px 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--glass-2);
+  text-shadow: none;
+  box-shadow: var(--lift);
+}
+.mapsum .ms-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+.mapsum .ms-main > b.num {
+  font-size: 38px;
+  line-height: 0.95;
+  color: var(--gold);
+}
+.mapsum .ms-main em {
+  font-style: normal;
+  color: var(--ink-2);
+}
+.ms-bar,
+.gatebar {
+  display: flex;
+  height: 8px;
+  margin: 7px 0 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgba(var(--veil), 0.7);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+.ms-bar i,
+.gatebar i {
+  flex: none;
+  min-width: 0;
+}
+.ms-bar .known,
+.gatebar .known {
+  background: linear-gradient(180deg, #fff1b8, #ffc94a 55%, #c98a12);
+}
+.ms-bar .met,
+.gatebar .met {
+  background: linear-gradient(180deg, #ff9a56, #e3342b 62%, #a81d1d);
+}
+.mapsum .ms-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.mapsum .ms-sub .k {
+  color: var(--gold);
+  font-weight: 650;
+}
+.mapsum .ms-sub span:last-child {
+  margin-left: auto;
+  color: var(--ink-2);
+}
+.ms-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--glass-line);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.ms-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+@media (max-width: 379px) {
+  .ms-legend {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0 6px;
+    font-size: 11px;
+  }
+  .ms-legend span {
+    gap: 3px;
+  }
+  .mapsum {
+    padding: 7px 10px 6px;
+  }
+  .mapsum .ms-main > b.num {
+    font-size: 32px;
+  }
+}
+.ms-legend .lg {
+  width: 10px;
+  height: 13px;
+  border-radius: 4.5px;
+  border: 1px solid var(--ink-2);
+  background: rgba(var(--veil), 0.4);
+}
+.ms-legend .lg.s1 {
+  border-color: #c8552a;
+  background: linear-gradient(180deg, rgba(var(--veil), 0.4) 50%, #e8562e 50%);
+}
+.ms-legend .lg.s2 {
+  border-color: #7a1714;
+  background: linear-gradient(180deg, #ff7a45, #e3342b 55%, #a81d1d);
+  box-shadow: 0 0 5px rgba(255, 140, 50, 0.7);
+}
+.ms-legend .lg.s3 {
+  border-color: #9a6a10;
+  background: linear-gradient(180deg, #fff3c4, #ffcf5a 45%, #d29a1e);
+  box-shadow: 0 0 6px rgba(255, 200, 80, 0.8);
+}
+/* "Find me": floats at the foot of the map */
+.mapfind {
+  position: sticky;
+  bottom: 14px;
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  margin: -62px 14px 14px auto;
+  padding: 0 16px 0 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: 23px;
+  background: var(--glass-solid);
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: var(--lift);
+}
+.mapfind svg {
+  display: block;
+  width: 30px;
+  height: 34px;
+}
+.mapfind:active {
+  transform: scale(0.95);
+}
+/* a waypoint's sheet, a gate's sheet */
+.stophead,
+.gatehead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lanbig {
+  flex: none;
+  width: 58px;
+  height: 58px;
+}
+.lanbig svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.gatehead .gz {
+  flex: none;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--gold);
+}
+.gate3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.gate3 .gc3 {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px 9px;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  background: rgba(var(--veil), 0.5);
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+.gate3 .gc3 b {
+  font-size: 30px;
+  line-height: 1;
+  color: var(--ink);
+}
+.gate3 .gc3.gold b {
+  color: var(--gold);
+}
+.gatebar {
+  height: 10px;
+  margin: 0;
+  border-radius: 5px;
+}
+.wrow.unmet {
+  background: linear-gradient(180deg, var(--tile-2), var(--tile-2));
+  box-shadow: 0 2px 0 var(--tile-line);
+}
+.wrow.unmet .glyph,
+.wrow.unmet .en {
+  opacity: 0.72;
+}
+.ladderhint {
+  text-shadow: var(--text-halo);
+  color: var(--ink);
+}
+
+/* the ladder on a word's card: five rungs, the hardest on top */
+.ladder {
+  padding: 10px 12px 6px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: rgba(var(--veil), 0.5);
+}
+.ladder .ld-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+.ladder .ld-when {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  text-align: right;
+}
+.ladder .ld-when.due {
+  color: var(--red);
+}
+.ladder .ld-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 3px 6px 3px 4px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+/* the rail the lanterns hang on */
+.ladder .ld-row::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--glass-line);
+}
+.ladder .ld-row:nth-child(2)::before {
+  top: 50%;
+}
+.ladder .ld-row:last-child::before {
+  bottom: 50%;
+}
+.ladder .ld-lan {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 27px;
+  margin-left: 2px;
+  border: 1px solid var(--ink-2);
+  border-radius: 9px;
+  background: var(--glass-solid);
+  font: 700 14px/1 var(--font-num);
+  font-style: normal;
+  color: var(--ink-2);
+}
+.ladder .ld-name {
+  font-weight: 650;
+  color: var(--ink);
+}
+.ladder .ld-help {
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+.ladder .ld-row.ahead .ld-name {
+  color: var(--ink-2);
+}
+.ladder .ld-row.done .ld-lan,
+.ladder .ld-row.here .ld-lan {
+  border-color: #8a1c16;
+  background: linear-gradient(180deg, #ffb056, #e3342b 62%, #a81d1d);
+  color: #fff3d0;
+}
+.ladder .ld-row.here {
+  background: linear-gradient(90deg, rgba(255, 170, 70, 0.22), rgba(255, 170, 70, 0.04));
+}
+.ladder .ld-row.here .ld-lan {
+  box-shadow: 0 0 12px 2px rgba(255, 160, 60, 0.7);
+}
+.ladder .ld-here {
+  font: 600 12px/1 var(--font-num);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+/* lighting, in Settings: three pictures of the valley */
+.lightpick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.lightopt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 5px 5px 8px;
+  border: 1px solid var(--glass-line);
+  border-radius: 13px;
+  background: rgba(var(--veil), 0.55);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 15px;
+  transition:
+    transform 0.1s var(--ease),
+    box-shadow 0.2s;
+}
+.lightopt:active {
+  transform: scale(0.97);
+}
+.lightopt .pic {
+  display: block;
+  overflow: hidden;
+  border-radius: 9px;
+  aspect-ratio: 96 / 60;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+.lightopt .pic svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lightopt[aria-pressed='true'] {
+  border-color: var(--lac-edge);
+  background: linear-gradient(180deg, var(--lac), var(--lac-2));
+  color: var(--on-lac);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 214, 140, 0.5),
+    0 3px 0 var(--lac-edge);
+}
+/* the game behind the sheet relights without a jump */
+#world,
+.sheet,
+#bottom {
+  transition: background-color 0.5s;
+}
+
+/* sheets rise like a sheet of paper, and go back down the same way */
+.sheet {
+  animation: sheet-up 0.38s var(--ease);
+}
+.sheet.closing {
+  pointer-events: none;
+  animation: sheet-down 0.22s ease-in both;
+}
+#sheets.closing {
+  pointer-events: none;
+  animation: scrim-out 0.22s ease-in both;
+}
+
+/* going somewhere: for a moment the valley's layers glide, and a bank of mist passes */
+.w-pass {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: 0;
+  height: 70%;
+  opacity: 0;
+  background: radial-gradient(60% 50% at 50% 50%, rgba(var(--veil), 0.95), rgba(var(--veil), 0.5) 45%, rgba(var(--veil), 0) 72%);
+  pointer-events: none;
+}
+body.w-move .w-land,
+body.w-move .w-mist,
+body.w-move .w-fore {
+  transition:
+    transform 0.9s var(--ease),
+    opacity 0.7s;
+}
+body.w-move[data-move='down'] .w-pass {
+  animation: w-pass-up 0.95s ease-out both;
+}
+body.w-move[data-move='up'] .w-pass {
+  animation: w-pass-down 0.95s ease-out both;
+}
+body.w-move #screen.enter {
+  animation: arrive 0.55s 0.1s var(--ease) both;
+}
+body.w-move #top.enter {
+  animation: fade-in 0.45s 0.1s ease-out both;
+}
+
+/* a lantern lighting up: transform and opacity only (a filter here repaints the whole road) */
+@keyframes mp-on {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes mp-ring {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes mp-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.6px);
+  }
+}
+@keyframes mp-step {
+  from {
+    transform: translateY(0) rotate(-3deg);
+  }
+  to {
+    transform: translateY(-2.4px) rotate(3deg);
+  }
+}
+@keyframes c-flame {
+  from {
+    transform: scale(0.94, 0.9) skewX(-3deg);
+  }
+  to {
+    transform: scale(1.04, 1.1) skewX(3deg);
+  }
+}
+@keyframes c-spark {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(6px, -44px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(46%);
+    opacity: 0.4;
+  }
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+@keyframes scrim-out {
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes w-pass-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 70%, 0);
+  }
+  45% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -40%, 0);
+  }
+}
+@keyframes w-pass-down {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -40%, 0);
+  }
+  45% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 70%, 0);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.985);
   }
 }
 @media (prefers-reduced-motion: reduce) {

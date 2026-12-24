@@ -8,6 +8,8 @@
  */
 'use strict';
 
+// Can this word be heard on this phone (a recording of it, or a Chinese voice)?
+const heard = (w) => audio.can(w.s);
 function mixBoards(dare) {
   if (dare) return [['sound', 'en'], ['sound', 'hz'], ['sound', 'en']];
   return audio.available ? [['hz', 'en'], ['sound', 'hz'], ['sound', 'en']] : [['hz', 'en'], ['en', 'hz'], ['hz', 'en']];
@@ -26,8 +28,9 @@ defineActivity({
     ],
   },
   ready(o) {
-    if (o.dare && !audio.available) return { ok: false, line: 'Needs a Chinese voice. See Settings.' };
     const n = boardWords(5).length;
+    // the Dare is all by ear: it needs five words the phone can actually say
+    if (o.dare && (!audio.available || boardWords(5, [], [], heard).length < 5)) return { ok: false, line: n < 5 ? 'Opens at five studied words' : 'Needs a Chinese voice. See Settings.' };
     if (n < 5) return { ok: false, line: 'Opens at five studied words' + (studiedCount() ? '. You have ' + studiedCount() + '.' : '') };
     return { ok: true, line: '3 boards and 2 sentences · about 4 min', mins: 4 };
   },
@@ -36,8 +39,20 @@ defineActivity({
     // Slipped words and words in the mistakes book are dealt first.
     const slipped = studiedWords().filter((w) => state.items[w.s].sd != null || Book.has(w));
     const used = [];
+    const avoid = () => (studiedCount() >= 15 ? used : []);
     const boards = kinds.map((k, i) => {
-      const words = boardWords(5, i === 0 ? shuffle(slipped) : [], studiedCount() >= 15 ? used : []);
+      const prefer = i === 0 ? shuffle(slipped) : [];
+      let words;
+      if (k.includes('sound')) {
+        // A sound tile for a word with no recording, on a phone with no Chinese voice, is silent:
+        // sound boards take only words that can be heard.
+        words = boardWords(5, prefer, avoid(), heard);
+        if (words.length < 5) words = boardWords(5, prefer, [], heard);
+        if (words.length < 5) {
+          k = k[1] === 'hz' ? ['en', 'hz'] : ['hz', 'en'];
+          words = boardWords(5, prefer, avoid());
+        }
+      } else words = boardWords(5, prefer, avoid());
       used.push(...words);
       return { kinds: k, words };
     });

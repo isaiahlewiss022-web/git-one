@@ -15,7 +15,11 @@
  *   World.paint({just})     redraw from today's record (the home screen calls it)
  *   World.mode(name)        'home' (vivid) | 'round' (the valley sits low, behind the cards, with
  *                           the near bank in front) | 'result' (the same, unveiled) | 'calm'
+ *                           Going between the table and anywhere else is a short camera move:
+ *                           the valley sinks or rises and a bank of mist passes.
  *   World.warm(n)           the glow a run of right answers builds up; World.flicker() on a miss
+ *   seasonOf(date)          'winter' | 'spring' | 'summer' | 'autumn', from the real date: the air
+ *                           carries light snow, petals, fireflies or falling leaves to match
  *   sparks(el, opts)        a burst of gold from an element
  *   risingLanterns()        lanterns floating up behind a result card
  *   fireworks()             for a Dare that was won (over the whole screen)
@@ -60,6 +64,12 @@ function ridgePath(ys, w, bottom) {
     d += ' C' + mx.toFixed(1) + ',' + ys[i - 1] + ' ' + mx.toFixed(1) + ',' + ys[i] + ' ' + x1.toFixed(1) + ',' + ys[i];
   }
   return d + ' V' + bottom + ' H0 Z';
+}
+// The season of a date (northern calendar): light snow from December to February, petals in
+// spring, fireflies on summer nights, falling leaves in autumn.
+function seasonOf(d) {
+  const m = (d || new Date()).getMonth();
+  return m === 11 || m < 2 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
 }
 const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -227,7 +237,7 @@ const World = {
     this.glow = mk('w-warm');
     this.fore = mk('w-fore');
     this.box = h('div', { class: 'w-box' }, this.sky, h('div', { class: 'w-cloud a' }), h('div', { class: 'w-cloud b' }), this.land, h('div', { class: 'w-mist a' }), h('div', { class: 'w-mist b' }), this.lan);
-    this.el = h('div', { id: 'world', 'aria-hidden': 'true' }, this.box, mk('w-fog'), this.fore, mk('w-veil'), this.glow, this.canvas, mk('w-grain'));
+    this.el = h('div', { id: 'world', 'aria-hidden': 'true' }, this.box, mk('w-fog'), this.fore, mk('w-veil'), this.glow, this.canvas, mk('w-pass'), mk('w-grain'));
     document.body.prepend(this.el);
     document.body.setAttribute('data-world', this.modeName);
     const fit = () => {
@@ -279,7 +289,8 @@ const World = {
     const now = new Date();
     const hour = now.getHours() + now.getMinutes() / 60;
     const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const key = [dark, Math.floor(hour * 2), rank, keys.join(), o.just || ''].join('|');
+    this.season = seasonOf(now);
+    const key = [dark, Math.floor(hour * 2), rank, keys.join(), o.just || '', this.season].join('|');
     if (key === this.key) return;
     this.key = key;
     const L = sceneLayers({ keys, rank, hour, dark, just: o.just });
@@ -290,17 +301,64 @@ const World = {
     this.fore.innerHTML = L.fore + '<div class="w-lamp"></div>';
     this.phase = L.phase;
     this.dark = dark;
-    this.el.className = (dark ? 'dark ' : 'light ') + L.phase;
+    this.el.className = (dark ? 'dark ' : 'light ') + L.phase + ' ' + this.season;
     Air.wake();
+    if (typeof Ambience !== 'undefined') Ambience.sync();
+    this.bars();
+  },
+  // The phone's status bar and navigation bar continue the picture: the top takes the colour of
+  // the sky at the top edge (behind its veil away from the table), the bottom the colour of the
+  // bar at the foot of the page. Sent to the Android app, and to the browser as theme-color.
+  bars() {
+    clearTimeout(this.barsT);
+    this.barsT = setTimeout(() => {
+      const pal = (SCENE_PAL[this.dark ? 'dark' : 'light'] || {})[this.phase];
+      if (!pal) return;
+      const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+      const mix = (a, b, k) => '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('');
+      const cs = getComputedStyle(this.el);
+      const veil = cs.getPropertyValue('--veil').split(',').map(Number);
+      const k = parseFloat(cs.getPropertyValue('--veil-k')) || 0;
+      const veiled = this.modeName === 'round' || this.modeName === 'calm';
+      const top = veiled && veil.length === 3 ? mix(hex(pal.sky[0]), veil, Math.min(1, k * 1.5)) : pal.sky[0];
+      const solid = cssVar('--glass-solid');
+      const bottom = bottomEl.childNodes.length && /^#[0-9a-f]{6}$/i.test(solid) ? solid : cssVar('--table');
+      const sig = top + bottom + this.dark;
+      if (sig === this.barsSig) return;
+      this.barsSig = sig;
+      const meta = $('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', top);
+      try {
+        if (window.AndroidApp) window.AndroidApp.setBars(top, bottom, this.dark);
+      } catch (e) {
+        // an older build of the app knows one colour for both bars
+        try {
+          window.AndroidApp.setBars(top, this.dark);
+        } catch (e2) {}
+      }
+    }, 60);
   },
   mode(name) {
     this.init();
     if (this.modeName === name) return;
+    // Leaving the table or coming back to it is a journey, not a cut: for a moment the layers
+    // are allowed to glide (body.w-move), and a bank of mist passes over the picture.
+    if ((this.modeName === 'home') !== (name === 'home') && !reducedMotion()) {
+      const b = document.body;
+      b.classList.remove('w-move');
+      void b.offsetWidth;
+      b.setAttribute('data-move', name === 'home' ? 'up' : 'down');
+      b.classList.add('w-move');
+      clearTimeout(this.moveT);
+      this.moveT = setTimeout(() => b.classList.remove('w-move'), 1100);
+    }
     this.modeName = name;
     document.body.setAttribute('data-world', name);
+    if (typeof Ambience !== 'undefined') Ambience.sync();
     this.el.style.setProperty('--sy', '0');
     if (name !== 'round' && name !== 'result') this.warm(0);
     Air.touch();
+    this.bars();
   },
   // 0 is a cool night; each right answer in a row brings a little more lantern light and life.
   warm(n) {
@@ -318,8 +376,11 @@ const World = {
   },
 };
 
-// ---------- the air: fireflies, petals, stars that twinkle, light on the water ----------
+// ---------- the air: snow, petals, fireflies, leaves, stars that twinkle, light on the water ----------
 // One small canvas loop, at most 30 specks, about 30 frames a second, asleep when nothing shows.
+// What drifts follows the season (seasonOf): snow in winter, petals in spring, fireflies on summer
+// nights, leaves in autumn. The dark theme always keeps a few warm motes by the lanterns.
+const AIR_KINDS = ['fly', 'petal', 'snow', 'leaf', 'star', 'glint'];
 const Air = {
   ps: [],
   raf: 0,
@@ -342,6 +403,7 @@ const Air = {
     g.fillRect(0, 0, 48, 48);
     this.gold = this.tint('#ffc85a');
     this.white = this.tint('#ffffff');
+    this.flake = this.tint('#8fa2c4'); // snow against rice paper
     this.resize();
   },
   tint(col) {
@@ -369,17 +431,22 @@ const Air = {
     const dark = World.dark;
     const night = World.phase === 'night' || World.phase === 'dusk';
     const heat = World.heat;
-    const w = { fly: 0, petal: 0, star: 0, glint: 0 };
+    const season = World.season || 'spring';
+    const w = { fly: 0, petal: 0, snow: 0, leaf: 0, star: 0, glint: 0 };
+    if (season === 'winter') w.snow = home ? 14 : 6;
+    else if (season === 'spring') w.petal = dark ? (home ? 7 : 3) : home ? 12 : 5;
+    else if (season === 'autumn') w.leaf = dark ? (home ? 6 : 3) : home ? 10 : 4;
+    else if (!dark) w.petal = home ? 4 : 2;
     if (dark) {
-      w.fly = (home ? (night ? 14 : 8) : round ? 5 : 6) + (round ? heat * 2 : 0);
+      const full = home ? (night ? 14 : 8) : round ? 5 : 6;
+      w.fly = (season === 'summer' ? full : season === 'winter' ? Math.round(full * 0.3) : Math.round(full * 0.6)) + (round ? heat * 2 : 0);
       w.star = World.phase === 'night' ? (home ? 7 : 3) : 0;
     } else {
-      w.petal = (home ? 12 : 5) + (round ? heat : 0);
-      w.fly = round ? heat : 0;
+      w.fly = (season === 'summer' && night ? (home ? 6 : 3) : 0) + (round ? heat : 0);
     }
     w.glint = home ? 6 : 0;
     let room = 30;
-    for (const k of ['fly', 'petal', 'star', 'glint']) {
+    for (const k of AIR_KINDS) {
       w[k] = Math.min(w[k], room);
       room -= w[k];
     }
@@ -403,6 +470,21 @@ const Air = {
       p.r = 3 + Math.random() * 3;
       p.max = 60;
       p.col = Math.random() < 0.5 ? '#e98aa0' : Math.random() < 0.5 ? '#f3b6c2' : '#d9654e';
+    } else if (kind === 'snow') {
+      p.x = Math.random() * this.w * 1.1;
+      p.y = fresh ? Math.random() * this.h : -10;
+      p.vx = -3 - Math.random() * 7;
+      p.vy = 16 + Math.random() * 18;
+      p.r = 2.5 + Math.random() * 4;
+      p.max = 60;
+    } else if (kind === 'leaf') {
+      p.x = Math.random() * this.w * 1.3;
+      p.y = fresh ? Math.random() * this.h : -10;
+      p.vx = -12 - Math.random() * 18;
+      p.vy = 18 + Math.random() * 16;
+      p.r = 4 + Math.random() * 3;
+      p.max = 60;
+      p.col = ['#d9772e', '#c8962e', '#b3261e', '#e0a13a'][Math.floor(Math.random() * 4)];
     } else if (kind === 'star') {
       p.x = Math.random() * this.w;
       p.y = Math.random() * 230 * u;
@@ -430,7 +512,7 @@ const Air = {
   // Under browser automation (tools/play-test.js drives the game on a fake clock, where every
   // timer is slow) the air stays still, unless the page asks for it with window.HX_AIR.
   get off() {
-    return document.hidden || reducedMotion() || (navigator.webdriver && !window.HX_AIR);
+    return document.hidden || reducedMotion() || document.body.classList.contains('mapopen') || (navigator.webdriver && !window.HX_AIR);
   },
   wake() {
     if (!this.c) return;
@@ -460,8 +542,8 @@ const Air = {
     const g = this.g,
       k = this.k;
     // keep each kind at its wanted number: the old fade out on their own, new ones drift in
-    const want = idle ? { fly: 0, petal: 0, star: 0, glint: 0 } : this.want();
-    const have = { fly: 0, petal: 0, star: 0, glint: 0 };
+    const want = idle ? { fly: 0, petal: 0, snow: 0, leaf: 0, star: 0, glint: 0 } : this.want();
+    const have = { fly: 0, petal: 0, snow: 0, leaf: 0, star: 0, glint: 0 };
     for (const p of this.ps) have[p.kind]++;
     for (const kind in want) if (have[kind] < want[kind] && this.ps.length < 30) this.ps.push(this.spawn(kind, !this.seeded));
     this.seeded = true;
@@ -494,6 +576,19 @@ const Air = {
         g.fillStyle = p.col;
         g.beginPath();
         g.ellipse(p.x, p.y, p.r, p.r * 0.55, p.t * 0.8, 0, 6.283);
+        g.fill();
+      } else if (p.kind === 'snow') {
+        p.x += (p.vx + Math.sin(p.t * 0.8) * 9) * dt;
+        p.y += p.vy * dt;
+        g.globalAlpha = edge * (World.dark ? 0.8 : 0.9);
+        g.drawImage(World.dark ? this.white : this.flake, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      } else if (p.kind === 'leaf') {
+        p.x += (p.vx + Math.sin(p.t * 1.4) * 22) * dt;
+        p.y += (p.vy + Math.cos(p.t * 1.4) * 6) * dt;
+        g.globalAlpha = edge * 0.85;
+        g.fillStyle = p.col;
+        g.beginPath();
+        g.ellipse(p.x, p.y, p.r, p.r * (0.3 + 0.25 * Math.abs(Math.sin(p.t * 1.1))), p.t * 1.3, 0, 6.283);
         g.fill();
       } else if (p.kind === 'star') {
         g.globalAlpha = edge * 0.9;

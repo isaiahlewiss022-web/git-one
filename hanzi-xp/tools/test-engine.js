@@ -237,5 +237,123 @@ eq(XP.fmtMult(10), '×1.0', 'format x1.0');
 eq(XP.fmtMult(15), '×1.5', 'format x1.5');
 eq(XP.fmtMult(5), '×0.5', 'format x0.5');
 
+// ---- keep going: the tally of extra rounds, and when it says rest (js/00-pace.js) ----
+{
+  const PACE = require(path.join(__dirname, '..', 'js', '00-pace.js'));
+  const R = PACE.restDecision;
+  const tally = (a, more) => Object.assign({ a, n: 0, w: 0, q: 0 }, more || {});
+  eq(R(null).rest, false, 'no tally, no rest');
+  eq(R({}).rest, false, 'empty tally, no rest');
+  eq(R(tally('00000000000')).rest, false, '11 first answers, all wrong: too few to judge');
+  eq(R(tally('000000000000')), { rest: true, why: 'slump', right: 0, of: 12, warn: false }, '12 first answers, all wrong: rest');
+  eq(R(tally('111111100000')).rest, true, '7 of 12 is under 60%: rest');
+  eq(R(tally('111111110000')).rest, false, '8 of 12 is over 60%: go on');
+  eq(R(tally('1'.repeat(12) + '0'.repeat(8))).rest, false, 'exactly 60% of the last 20: go on');
+  eq(R(tally('1'.repeat(11) + '0'.repeat(9))), { rest: true, why: 'slump', right: 11, of: 20, warn: false }, '11 of the last 20: rest');
+  eq(R(tally('0'.repeat(30) + '1'.repeat(20))).rest, false, 'only the last 20 count: a bad start is forgiven');
+  eq(R(tally('1'.repeat(30) + '0'.repeat(9) + '1'.repeat(11))).rest, true, 'a good start does not hide a slump');
+  // one hard round is a warning; two in a row is a rest (changed on purpose: one rough round used
+  // to end the day on the spot)
+  eq(R(tally('110', { last: [2, 6], hard: 1 })), { rest: false, why: null, right: 2, of: 6, warn: true }, 'one hard round (2 for 6): a warning, not a rest');
+  eq(R(tally('110', { last: [2, 6], hard: 2 })), { rest: true, why: 'round', right: 2, of: 6, warn: false }, 'two hard rounds in a row: rest');
+  eq(R(tally('110', { last: [2, 6] })).rest, false, 'a tally without a run of hard rounds does not rest on its last round alone');
+  eq(R(tally('111', { last: [3, 6] })).warn, false, 'a round of 3 for 6 is exactly half: no warning');
+  eq(R(tally('', { q: 1 })).rest, false, 'one round left early: go on');
+  eq(R(tally('', { q: 2 })), { rest: true, why: 'quit', right: 0, of: 0, warn: false }, 'two rounds in a row left early: rest');
+  {
+    // the run of hard rounds as play builds it
+    const good = '1'.repeat(40);
+    let t = PACE.addRound(tally(good), 3, 8, 0);
+    eq([t.hard, R(t).warn, R(t).rest], [1, true, false], '3 for 8 after a clean run: warned');
+    eq(PACE.addRound(t, 0, 5, 0).hard, 1, 'a round of 5 answers is too short to judge: the warning stands');
+    eq(R(PACE.addRound(t, 0, 5, 0)).rest, false, 'and too short to end the day');
+    const t2 = PACE.addRound(t, 5, 8, 0);
+    eq([t2.hard, R(t2).warn, R(t2).rest], [undefined, false, false], 'a round at 50% or better clears the warning');
+    const t3 = PACE.addRound(t, 2, 7, 0);
+    eq([t3.hard, R(t3).rest, R(t3).why], [2, true, 'round'], 'a second hard round in a row: rest');
+    eq(R(PACE.addRound(t2, 2, 7, 0)).rest, false, 'two hard rounds with a good one between: only a warning again');
+    eq(PACE.cleanKg(t).hard, 1, 'the warning survives a save');
+    eq(PACE.cleanKg(t2).hard, undefined, 'no warning, nothing saved for it');
+  }
+  // the tally as play builds it
+  let kg = null;
+  for (const ok of [1, 1, 0, 1]) kg = PACE.addAnswer(kg, ok);
+  eq(kg, { a: '1101', n: 0, w: 0, q: 0 }, 'answers join the tally in order');
+  kg = PACE.addQuit(kg);
+  eq(kg.q, 1, 'a round left early is counted');
+  const fin = PACE.addRound(kg, 3, 4, 5);
+  eq(fin, { a: '1101', n: 1, w: 5, q: 0, last: [3, 4] }, 'a finished round: counted, its new words added, the run of early exits broken');
+  eq(kg.n, 0, 'the old tally is left alone');
+  eq(PACE.addRound(fin, 0, 0, 0).last, undefined, 'a round with no first answers leaves no last round');
+  eq(R(PACE.addQuit(PACE.addQuit(fin))).why, 'quit', 'two early exits after a finished round: rest');
+  let long = null;
+  for (let i = 0; i < 260; i++) long = PACE.addAnswer(long, true);
+  eq(long.a.length, PACE.REST.KEEP, 'the tally keeps a bounded number of answers');
+  // what a save may hold
+  eq(PACE.cleanKg(null), null, 'no tally stays none');
+  eq(PACE.cleanKg({}), null, 'an empty tally is dropped');
+  eq(PACE.cleanKg('junk'), null, 'junk is dropped');
+  eq(PACE.cleanKg({ a: '10x1<b>', n: '2', w: -3, q: 1.4, last: [9, 4], extra: 1 }), { a: '101', n: 2, w: 0, q: 1, last: [4, 4] }, 'a tally is made sound');
+  eq(PACE.cleanKg({ a: '1', last: [1, 0] }), { a: '1', n: 0, w: 0, q: 0 }, 'a last round of nothing is dropped');
+  eq(PACE.cleanKg(PACE.cleanKg(fin)), fin, 'cleaning a sound tally changes nothing');
+  eq(PACE.cleanRest(null), null, 'no rest stays none');
+  {
+    // when a rest ends: the next 04:00, and never sooner than 8 hours
+    const at = (h, m) => new Date(2026, 11, 24, h, m || 0, 0).getTime();
+    const H = 3600000;
+    eq(PACE.reopenAt(at(10)), at(28), 'a rest at 10:00 ends at 04:00 the next morning');
+    eq(PACE.reopenAt(at(20)), at(28), 'a rest at 20:00 ends at 04:00: exactly 8 hours');
+    eq(PACE.reopenAt(at(23)), at(31), 'a rest at 23:00 ends at 07:00, 8 hours on');
+    eq(PACE.reopenAt(at(1)), at(9), 'a rest at 01:00 ends at 09:00, not three hours later');
+    eq(PACE.reopenAt(at(3, 50)), at(12), 'a rest at 03:50 ends at 12:00 (8 hours, to the quarter hour), not ten minutes later');
+    eq(PACE.reopenAt(at(21, 3)), at(29, 15), 'a rest at 21:03 ends at 05:15');
+    for (let h = 0; h < 24; h++) eq(PACE.reopenAt(at(h, 31)) - at(h, 31) >= 8 * H && PACE.reopenAt(at(h, 31)) - at(h, 31) <= 24 * H, true, 'a rest at ' + h + ':31 lasts between 8 and 24 hours');
+    const r = { t: at(1), why: 'round', until: at(9) };
+    eq(PACE.cleanRest(r), r, 'a rest is kept, with the time it ends');
+    eq(PACE.cleanRest({ t: at(1), why: 'choice', until: at(9) }).why, 'choice', 'a rest the player chose is kept as one');
+    eq(PACE.cleanRest({ t: at(22), why: 'round' }), { t: at(22), why: 'round', until: at(28) }, 'a rest saved before it had an end ends with its game day, as it did then');
+    eq(PACE.cleanRest({ t: at(1), why: 'quit', until: at(1) + 900 * H }).until, at(9), 'an end too far off is worked out again');
+    eq(PACE.cleanRest({ t: at(1), why: 'quit', until: 'soon' }).until, at(9), 'a broken end is worked out again');
+  }
+  eq(PACE.cleanRest({ t: 'x', why: '<script>' }), { t: 0, why: 'slump', until: 0 }, 'a broken rest is still a rest, for the day it is filed under');
+  // pace and the honest estimate
+  const T2 = '2026-12-24';
+  eq(PACE.newPace({}, T2), null, 'no days, no pace');
+  eq(PACE.newPace({ [T2]: { done: {} } }, T2), null, 'no new words, no pace');
+  // changed on purpose: one or two days of play give no pace (a first long sitting is not a week)
+  eq(PACE.newPace({ [T2]: { n: 130 } }, T2), null, 'a first day gives no pace');
+  eq(PACE.paceWait({ [T2]: { n: 130 } }, T2), 2, 'and says two more game days are needed');
+  eq(PACE.newPace({ [XP.shiftKey(T2, -1)]: { n: 5 }, [T2]: { n: 10 } }, T2), null, 'two days give no pace');
+  eq(PACE.paceWait({ [XP.shiftKey(T2, -1)]: { n: 5 }, [T2]: { n: 10 } }, T2), 1, 'one more day is needed');
+  eq(PACE.paceWait({}, T2), 0, 'nothing learned: nothing to wait for');
+  eq(PACE.paceWait({ [XP.shiftKey(T2, -2)]: { n: 5 }, [T2]: { n: 10 } }, T2), 0, 'with a pace there is nothing to wait for');
+  eq(PACE.newPace({ [XP.shiftKey(T2, -2)]: { n: 5 }, [T2]: { n: 10 } }, T2), { perDay: 5, words: 15, over: 3 }, 'days off count in the average');
+  {
+    const days = {};
+    for (let i = 0; i < 20; i++) days[XP.shiftKey(T2, -i)] = { n: 7 };
+    eq(PACE.newPace(days, T2), { perDay: 7, words: 49, over: 7 }, 'only the last seven game days count');
+    eq(PACE.newPace({ [XP.shiftKey(T2, -9)]: { n: 70 } }, T2), null, 'words from before the week give no pace');
+  }
+  eq(PACE.etaDays(100, 0), null, 'no pace, no estimate');
+  eq(PACE.etaDays(0, 5), 0, 'nothing left');
+  eq(PACE.etaDays(1, 5), 1, 'less than a day is a day');
+  eq(PACE.etaDays(101, 10), 11, 'days round up');
+  eq(PACE.etaText(null), '', 'no estimate, no text');
+  eq(PACE.etaText(1), 'about a day', 'one day');
+  eq(PACE.etaText(12), 'about 12 days', 'days');
+  eq(PACE.etaText(49), 'about 7 weeks', 'weeks');
+  eq(PACE.etaText(365), 'about 12 months', 'months');
+  eq(PACE.etaText(1095), 'about 3 years', 'years');
+  // the map's waypoints
+  for (const n of [364, 483, 607, 949, 1721, 3295, 1, 17, 18, 19]) {
+    const c = PACE.chunks(n, 18);
+    const whole = c.length >= 1 && c.length <= 20 && c[0][0] === 0 && c[c.length - 1][1] === n && c.every((x, i) => x[1] > x[0] && (!i || x[0] === c[i - 1][1]));
+    eq(whole, true, 'waypoints cover ' + n + ' words with no gap and no overlap');
+  }
+  eq(PACE.chunks(364, 18).length >= 8, true, 'a level has at least 8 waypoints');
+  eq(PACE.chunks(0, 18), [], 'no words, no waypoints');
+  eq([PACE.stopState(20, 0, 0), PACE.stopState(20, 1, 0), PACE.stopState(20, 20, 19), PACE.stopState(20, 20, 20)], [0, 1, 2, 3], 'a waypoint is dark, half lit, lit, then gold');
+}
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

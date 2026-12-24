@@ -17,6 +17,11 @@
  * The handle:
  *   run.dare            true in the Dare form (three lives; run.lives counts down)
  *   run.practice        true when this activity already paid today (the round is unpaid practice)
+ *   run.extra           the same, outside the Dare: an extra round. Its first answers are tallied
+ *                       for the day, and the tally decides when the player is sent to rest
+ *                       (00-pace.js). opts.chain is set when the round was started by Keep going.
+ *   run.asks(id)        an answer part says what it asks about (a word, a sentence); the first
+ *                       answer for each id in a round is the one that counts for the tally
  *   run.total(n)        how many steps the round has        run.step(n) / run.advance()  progress
  *   run.show(...kids)   replace the card; cleans up the previous card (timers, speech, writers).
  *                       Pass one function returning the kids when the card contains answer parts
@@ -35,7 +40,8 @@
  *                       forward, writes the mistakes book (info: {mode, given, book: false to skip
  *                       the book}), costs a life in the Dare. Returns false when the round is over.
  *   run.feedback({ok, title, detail, word, sent, next})   the strip after an answer plus Continue
- *   run.finish({lines}) the round is complete: pays the activity (once a day) and shows the result
+ *   run.finish({lines}) the round is complete: pays the activity (once a day) and shows the result,
+ *                       with Keep going beside Back to the table, or the camp when it is time to rest
  *
  * Rounds are short and are not resumed: leaving one discards it. Reviews lose nothing that way,
  * because each card is graded the moment it is answered.
@@ -48,10 +54,19 @@ function defineActivity(def) {
 }
 let RUN = null;
 
+// While the player is camped for the night (00-pace.js) a round that would only be practice is
+// closed. What can still pay today, due Reviews and the Dare stay open. Returns the line that
+// says so, or null when the round may start.
+function campLock(key, dare) {
+  if (dare || key === 'review' || !Day.isDone(key) || !Day.resting()) return null;
+  return 'Camp for the night. The path opens again ' + reopenText() + '.';
+}
 function startRound(key, opts) {
   opts = opts || {};
   const def = ACTIVITY[key];
   if (!def || RUN) return;
+  const lock = campLock(key, opts.dare);
+  if (lock) return toast(lock);
   const ready = def.ready({ dare: !!opts.dare });
   if (!ready.ok) return toast(ready.line);
   closeAllSheets();
@@ -63,6 +78,12 @@ function startRound(key, opts) {
     opts,
     dare: !!opts.dare,
     practice: Day.isDone(key) && !opts.dare,
+    extra: Day.isDone(key) && !opts.dare,
+    firsts: [], // first answers of this round, true or false, in order
+    _item: null,
+    _seen: new Set(),
+    _new0: dayOf().n || 0,
+    _map0: typeof Journey !== 'undefined' ? Journey.snap() : null,
     lives: opts.dare ? 3 : null,
     misses: 0,
     combo: 0, // right answers in a row: only for show (sound, glow), never for scoring
@@ -116,6 +137,8 @@ function startRound(key, opts) {
       livesEl,
     ),
   );
+  screenEl.classList.remove('mapscreen');
+  document.body.classList.remove('mapopen');
   setKids(screenEl, run.card);
   setKids(bottomEl);
   paintBar();
@@ -160,8 +183,9 @@ function startRound(key, opts) {
     if (run.lost) return lostCard();
     run.token++;
     run._leave();
-    run._asking = false;
-    setKids(bottomEl);
+    // a "Leave?" prompt that is showing stays up when the card moves on by itself
+    if (run._asking) run._saved = [];
+    else setKids(bottomEl);
     // A card given as a function is built now, after the old card is gone, so the timers,
     // buttons and cleanups its parts set up belong to the new card.
     if (kids.length === 1 && typeof kids[0] === 'function') kids = [kids[0]()];
@@ -173,7 +197,8 @@ function startRound(key, opts) {
   };
   run.bottom = (...kids) => {
     if (!run.alive) return;
-    run._asking = false; // a "Leave?" prompt that was showing is gone with the old bar
+    // a "Leave?" prompt outlives a bar that changes under it; Keep playing brings up the new bar
+    if (run._asking) return void (run._saved = kids);
     setKids(bottomEl, ...kids);
   };
   run.button = (label, fn, o) => {
@@ -217,7 +242,24 @@ function startRound(key, opts) {
       flushLocal();
     }
   };
+  run.asks = (id) => {
+    run._item = id == null ? null : String(id);
+  };
+  // The first answer to each thing a round asks about. In an extra round it joins the day's tally
+  // at once, so a round left early still counts for what was answered.
+  const tally = (ok) => {
+    const id = run._item;
+    run._item = null;
+    if (id == null || run._seen.has(id)) return;
+    run._seen.add(id);
+    run.firsts.push(!!ok);
+    if (run.extra) {
+      dayRec().kg = PACE.addAnswer(dayOf().kg, ok);
+      save();
+    }
+  };
   run.hit = () => {
+    tally(true);
     run.touch();
     run.combo++;
     audio.pluck(run.combo);
@@ -237,6 +279,7 @@ function startRound(key, opts) {
   // What a miss looks and sounds like: a low note, the lantern light flickers, the answer shakes.
   // Only for show; run.miss() is the one that counts.
   run.flub = () => {
+    tally(false);
     run.combo = 0;
     paintCombo(false);
     audio.sfx('low');
@@ -295,9 +338,24 @@ function startRound(key, opts) {
     return el;
   };
 
-  const resultCard = (stampCls, stampChar, big, title, lines, params) => {
+  // Leave this round and start the next one without going back to the table.
+  const onward = () => {
+    const nx = keepGoingNext();
+    run.alive = false;
     run.token++;
     run._leave();
+    RUN = null;
+    if (nx) startRound(nx.key, { chain: true });
+    if (!RUN) go('home');
+  };
+  // o.extra: an element between the title and the lines (the journey strip).
+  // o.onward: what Keep going would start ({key, ready, paid}), or null for no such button.
+  const resultCard = (stampCls, stampChar, big, title, lines, params, o) => {
+    o = o || {};
+    run.token++;
+    run._leave();
+    run._asking = false;
+    run._endParams = params; // leaving by the phone's Back or the X plays the same celebration
     const won = run.dare && !run.lost;
     const bigEl = big != null ? h('div', { class: 'big num' }, plus(big)) : null;
     setKids(
@@ -309,6 +367,7 @@ function startRound(key, opts) {
         h('div', { class: 'stampwrap' }, h('div', { class: 'stampbox ' + stampCls, lang: 'zh-CN', 'aria-hidden': 'true' }, stampChar)),
         bigEl,
         h('h2', null, title),
+        o.extra || null,
         h('div', { class: 'lines stack tight' }, (lines || []).map((l) => h('p', { class: 'muted' }, l))),
       ),
     );
@@ -326,14 +385,38 @@ function startRound(key, opts) {
     World.warm(big != null ? 6 : 0);
     comboEl.hidden = true;
     screenEl.scrollTop = 0;
-    setKids(bottomEl, h('button', { class: 'btn primary wide', type: 'button', onclick: () => endRound(params) }, 'Back to the table'));
-    const b = bottomEl.querySelector('button');
-    if (b) b.focus({ preventScroll: true });
+    // "Back to the table" keeps the class and the text tools/play-test.js presses; beside
+    // Keep going it is dressed as the quieter of the two (see .endrow in styles.css).
+    const back = h('button', { class: 'btn primary wide', type: 'button', onclick: () => endRound(params) }, 'Back to the table');
+    if (o.onward) {
+      const a = XP.ACT[o.onward.key];
+      const go2 = h('button', { class: 'btn onward wide', type: 'button', onclick: onward }, h('span', { class: 'what' }, 'Keep going'), h('span', { class: 'sub' }, a.name + (o.onward.paid ? ' · ' + plus(XP.gainIf(state.days, todayKey(), a.key)) : ' · practice')));
+      setKids(bottomEl, h('div', { class: 'endrow' }, back, go2));
+      go2.focus({ preventScroll: true });
+    } else {
+      setKids(bottomEl, back);
+      back.focus({ preventScroll: true });
+    }
+  };
+  // The round that showed the player their edge for today ends at a camp, not at a score.
+  const campCard = (rest, lines) => {
+    run.token++;
+    run._leave();
+    run._asking = false;
+    setKids(run.card, campEl(rest, { lines, cls: 'result' }));
+    run.card.classList.remove('fade');
+    World.mode('result');
+    World.warm(2);
+    comboEl.hidden = true;
+    screenEl.scrollTop = 0;
+    const back = h('button', { class: 'btn primary wide', type: 'button', onclick: () => endRound() }, 'Back to the table');
+    setKids(bottomEl, back);
+    back.focus({ preventScroll: true });
   };
   const lostCard = () => {
     if (!run.alive || run._ended) return;
     run._ended = true;
-    resultCard('', '敢', null, 'Dare lost', ['Three misses. No points were lost.', a.name + ' is still open to play the normal way.', 'A new Dare comes tomorrow.'], null);
+    resultCard('', '敢', null, 'Dare lost', ['Three misses. No points were lost.', a.name + ' is still open to play the normal way.', 'A new Dare comes tomorrow.'], null, { onward: keepGoingNext() });
   };
   run.finish = (sum) => {
     if (!run.alive || run._ended) return;
@@ -346,12 +429,31 @@ function startRound(key, opts) {
     // sum.nopay: the round ended without meeting what the activity asks for (too few reviews).
     if (!wasDone && !sum.nopay) Day.complete(key, { via: run.dare ? 'dare' : 'play' });
     if (run.dare) Day.uncomfortable('dare');
+    // An extra round joins the day's tally, and the tally says whether it is time to rest.
+    // One hard round is a warning ("one more, or camp?"); see the rest rule in 00-pace.js.
+    let rest = null,
+      warn = false;
+    if (run.extra) {
+      const d = dayRec();
+      d.kg = PACE.addRound(d.kg, run.firsts.filter(Boolean).length, run.firsts.length, (d.n || 0) - run._new0);
+      if (!Day.resting()) {
+        const dec = PACE.restDecision(d.kg);
+        if (dec.rest) rest = Day.rest(dec.why);
+        warn = dec.warn;
+      }
+    }
     flushLocal();
     const after = Day.score();
     const gain = after.total - before.total;
     audio.sfx(gain > 0 ? 'chord' : 'good');
+    if (gain > 0 && typeof Ambience !== 'undefined') Ambience.duck(2200);
     audio.haptic('good');
     const lines = (sum.lines || []).slice();
+    // the camp says how the round went in its own words; the round's line would say it twice
+    if (rest) return campCard(rest, rest.why === 'round' ? lines.filter((l) => !/first time/.test(l)) : lines);
+    const learned = (dayOf().n || 0) - run._new0;
+    // (the warning card keeps to the question it asks: the road strip would push its camp button off the screen)
+    const strip = !warn && (run.extra || learned) ? journeyStrip({ from: run._map0, compact: true }) : null;
     let title;
     if (run.dare) {
       title = 'Dare won';
@@ -359,8 +461,8 @@ function startRound(key, opts) {
     } else if (sum.nopay) {
       title = sum.title || 'Round done';
     } else if (wasDone) {
-      title = 'Practice round done';
-      lines.unshift(a.name + ' already paid today, so this one was for you.');
+      title = warn ? 'That one was hard.' : 'Practice round done';
+      lines.unshift('Practice: no XP, but it moves you up the mountain.');
     } else {
       title = a.name + ' done';
       const parts = [a.xp + ' base'];
@@ -370,22 +472,46 @@ function startRound(key, opts) {
       if (parts.length > 1 || gain !== a.xp) lines.unshift(parts.join(' · '));
     }
     lines.push('Today: ' + after.total + ' XP');
-    resultCard(run.dare ? '' : 'green', run.dare ? '敢' : a.tag, gain > 0 ? gain : null, title, lines, gain > 0 ? { celebrate: { key, before, after, dare: run.dare } } : null);
+    // what a long day costs: the reviews waiting tomorrow
+    const cost = run.extra ? tomorrowLine() : null;
+    if (cost) lines.push(cost);
+    // at the warning the player may stop here of their own accord
+    const ask = warn
+      ? h(
+          'div',
+          { class: 'warnbox stack tight' },
+          h('p', null, h('b', null, 'One more, or camp?'), ' The next round is a gentler one, on words you have already studied. If that one is hard too, it is camp for the night.'),
+          h(
+            'button',
+            {
+              class: 'btn wide campnow',
+              type: 'button',
+              onclick: () => {
+                const r = Day.rest('choice');
+                flushLocal();
+                campCard(r, []);
+              },
+            },
+            'Camp for the night',
+          ),
+        )
+      : null;
+    resultCard(run.dare ? '' : 'green', run.dare ? '敢' : a.tag, gain > 0 ? gain : null, title, lines, gain > 0 ? { celebrate: { key, before, after, dare: run.dare } } : null, { extra: ask || strip, onward: keepGoingNext() });
   };
   run.quit = () => {
     if (!run.alive) return;
-    if (!run.touched || run._ended) return endRound();
+    if (!run.touched || run._ended) return endRound(run._ended ? run._endParams : null);
     if (run._asking) return;
     run._asking = true;
-    const saved = [...bottomEl.childNodes];
+    run._saved = [...bottomEl.childNodes];
     const stay = () => {
       run._asking = false;
-      setKids(bottomEl, ...saved);
+      setKids(bottomEl, ...run._saved);
     };
     setKids(
       bottomEl,
       h('p', { style: 'margin-bottom:10px' }, run.dare ? 'Leave now and today’s Dare is lost.' : 'Leave this round? It starts over next time.'),
-      h('div', { class: 'row' }, h('button', { class: 'btn grow', type: 'button', onclick: () => endRound() }, 'Leave'), h('button', { class: 'btn primary grow', type: 'button', onclick: stay }, 'Keep playing')),
+      h('div', { class: 'row' }, h('button', { class: 'btn grow', type: 'button', onclick: () => endRound(null, true) }, 'Leave'), h('button', { class: 'btn primary grow', type: 'button', onclick: stay }, 'Keep playing')),
     );
   };
 
@@ -397,13 +523,26 @@ function startRound(key, opts) {
     toast('This round could not start.');
   }
 }
-function endRound(params) {
+// left: the player chose to leave a round they had started answering.
+function endRound(params, left) {
   const run = RUN;
   if (!run) return;
   run.alive = false;
   run.token++;
   run._leave();
   RUN = null;
+  // An extra round left early is a sign too: two in a row and the day is done (00-pace.js).
+  if (left && run.extra && run.touched && !run._ended) {
+    const d = dayRec();
+    d.kg = PACE.addQuit(d.kg);
+    const dec = PACE.restDecision(d.kg);
+    if (dec.rest && !Day.resting()) {
+      Day.rest(dec.why);
+      flushLocal();
+      return go('rest');
+    }
+    flushLocal();
+  }
   go('home', params);
 }
 // Enter presses the main button of a round (handy with a real keyboard).

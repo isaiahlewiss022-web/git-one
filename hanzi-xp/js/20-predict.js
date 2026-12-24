@@ -12,10 +12,10 @@ defineActivity({
   ready() {
     const size = newRoundSize();
     if (!size) {
-      if ((dayOf().n || 0) >= NEW_PER_DAY_MAX) return { ok: false, line: 'That is ' + NEW_PER_DAY_MAX + ' new words today. More would not stick.' };
+      if (Day.resting()) return { ok: false, line: 'Camp for the night. New words reopen ' + reopenText() + '.' };
       return { ok: false, line: 'No new words left to learn.' };
     }
-    const backlog = size < NEW_PER_ROUND && dueWords().length > 50;
+    const backlog = size < NEW_PER_ROUND && dueTomorrow() > BACKLOG;
     return { ok: true, line: plural(size, 'new word') + ' · about ' + Math.max(1, Math.round(size * 0.6)) + ' min' + (backlog ? ' · fewer while reviews pile up' : ''), mins: size };
   },
   play(run) {
@@ -45,6 +45,7 @@ defineActivity({
         pickOne(run, {
           options: meaningOptions(w, 3),
           answer: w.s,
+          free: true, // a guess at a word not taught yet says nothing about how the player is doing
           onDone: (ok) => {
             run.touch();
             guessed.set(w.s, ok);
